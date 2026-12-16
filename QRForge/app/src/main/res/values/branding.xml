@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name" translatable="false">QRLinko</string>
+    <string name="app_name" translatable="false">QR Linko</string>
     <color name="link_navy">#162944</color>
     <color name="link_mint">#74F4CC</color>
     <style name="Theme.QRLinko" parent="@android:style/Theme.Material.Light.NoActionBar">

@@ -131,7 +131,7 @@ private fun Studio(editor: Editor) {
         busy = true
         scope.launch {
             try {
-                val name = if (share) "QRLinko-${System.currentTimeMillis()}.png" else "export.png"
+                val name = if (share) "QR Linko-${System.currentTimeMillis()}.png" else "export.png"
                 withContext(Dispatchers.IO) {
                     ctx.imageFile(name).outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG,100,it)) }
                 }
@@ -142,7 +142,7 @@ private fun Studio(editor: Editor) {
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     ctx.startActivity(Intent.createChooser(intent,"Share QR code"))
-                } else save.launch("QRLinko.png")
+                } else save.launch("QR Linko.png")
             } catch (_: Exception) { tell("Could not export this image.") }
             finally { busy = false }
         }

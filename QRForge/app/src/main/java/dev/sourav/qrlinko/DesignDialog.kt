@@ -134,7 +134,7 @@ data class AppliedDesign(val style:Style,val logo:String?,val bitmap:android.gra
                 }
                 if(vector){
                     editor.pending=item.svg.toByteArray()
-                    saveSvg.launch("QRLinko.svg")
+                    saveSvg.launch("QR Linko.svg")
                 }else{
                     editor.applied=AppliedDesign(style,logo,large)
                     editor.editing=false

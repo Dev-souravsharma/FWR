@@ -1,4 +1,4 @@
-# QRLinko
+# QR Linko
 
 Scan. Create. Connect.
 
