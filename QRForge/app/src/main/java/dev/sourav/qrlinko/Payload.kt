@@ -1,4 +1,4 @@
-package dev.sourav.qrforge
+package dev.sourav.qrlinko
 
 import java.net.URI
 import java.net.URLEncoder

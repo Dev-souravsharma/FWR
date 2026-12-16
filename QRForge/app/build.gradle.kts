@@ -3,11 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 android {
-    namespace = "dev.sourav.qrforge"
+    namespace = "dev.sourav.qrlinko"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "dev.sourav.qrforge"
+        applicationId = "dev.sourav.qrlinko"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
@@ -35,4 +35,3 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     testImplementation("junit:junit:4.13.2")
 }
-

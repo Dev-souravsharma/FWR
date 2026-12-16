@@ -1,4 +1,4 @@
-package dev.sourav.qrforge
+package dev.sourav.qrlinko
 
 import org.junit.Assert.*
 import org.junit.Test

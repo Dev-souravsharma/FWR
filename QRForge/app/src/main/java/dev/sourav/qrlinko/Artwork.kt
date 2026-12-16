@@ -1,4 +1,4 @@
-package dev.sourav.qrforge
+package dev.sourav.qrlinko
 
 import io.github.alexzhirkevich.qrose.QroseEncoders
 import io.github.alexzhirkevich.qrose.matrix.QR

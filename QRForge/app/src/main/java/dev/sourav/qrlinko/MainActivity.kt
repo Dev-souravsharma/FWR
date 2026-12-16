@@ -1,4 +1,4 @@
-package dev.sourav.qrforge
+package dev.sourav.qrlinko
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -131,7 +131,7 @@ private fun Studio(editor: Editor) {
         busy = true
         scope.launch {
             try {
-                val name = if (share) "QR-${System.currentTimeMillis()}.png" else "export.png"
+                val name = if (share) "QRLinko-${System.currentTimeMillis()}.png" else "export.png"
                 withContext(Dispatchers.IO) {
                     ctx.imageFile(name).outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG,100,it)) }
                 }
@@ -142,7 +142,7 @@ private fun Studio(editor: Editor) {
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     ctx.startActivity(Intent.createChooser(intent,"Share QR code"))
-                } else save.launch("QRForge.png")
+                } else save.launch("QRLinko.png")
             } catch (_: Exception) { tell("Could not export this image.") }
             finally { busy = false }
         }
@@ -190,9 +190,9 @@ private fun Studio(editor: Editor) {
         Column(Modifier.padding(padding).fillMaxSize().imePadding().verticalScroll(scroll)
             .padding(20.dp),verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.mark),null,Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)))
+                Image(painterResource(R.drawable.mark),null,Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(androidx.compose.ui.res.colorResource(R.color.link_navy)))
                 Spacer(Modifier.width(10.dp))
-                Text("QRForge",fontWeight = FontWeight.Bold,fontSize = 21.sp,letterSpacing = (-0.6).sp)
+                Text(androidx.compose.ui.res.stringResource(R.string.app_name),fontWeight = FontWeight.Bold,fontSize = 21.sp,letterSpacing = (-0.6).sp)
                 Spacer(Modifier.weight(1f))
                 Text("On device",Modifier.background(palette.primary.copy(alpha = .10f),CircleShape).padding(horizontal = 12.dp,vertical = 6.dp),
                     color = palette.primary,fontSize = 12.sp,fontWeight = FontWeight.SemiBold)

@@ -1,15 +1,19 @@
-# QRForge
+# QRLinko
+
+Scan. Create. Connect.
+
+Application ID and namespace: `dev.sourav.qrlinko`. Previous installations use a different app ID and retain separate local data.
 
 Native Kotlin and Jetpack Compose QR utility for Android 8.0 and newer.
 
 ## Run in Android Studio
 
-1. Extract the archive. Open the QRForge folder containing settings.gradle.kts.
-2. Use Android Studio Otter 2 Feature Drop or newer with the bundled JDK 21 or JDK 17. Install Android SDK Platform 37 and Build Tools 35.0.0 in SDK Manager.
+1. Open the project folder containing settings.gradle.kts.
+2. Use Android Studio Otter 2 Feature Drop or newer with the bundled JDK 21 or JDK 17. Install Android SDK Platform 37 and Build Tools 36.0.0 in SDK Manager.
 3. Allow Gradle sync to finish. The first sync requires internet access to Google Maven, Maven Central, and Gradle.
 4. Select the app configuration and an API 26+ device or emulator. Press Run. A physical device with a camera app is recommended for photo tests.
 
-On macOS or Linux run `chmod +x gradlew` if extraction lost executable permissions. Run `./gradlew testDebugUnitTest assembleDebug` or on Windows `gradlew.bat testDebugUnitTest assembleDebug`. The debug APK is generated in app/build/outputs/apk/debug.
+On macOS or Linux run `chmod +x gradlew` if extraction lost executable permissions. Run `./gradlew testDebugUnitTest compileDebugKotlin` or on Windows `gradlew.bat testDebugUnitTest compileDebugKotlin`.
 
 ## Device checks
 

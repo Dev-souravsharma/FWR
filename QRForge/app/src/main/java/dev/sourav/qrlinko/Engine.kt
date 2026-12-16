@@ -1,4 +1,4 @@
-package dev.sourav.qrforge
+package dev.sourav.qrlinko
 
 import android.content.Context
 import android.graphics.*

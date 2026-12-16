@@ -1,4 +1,4 @@
-package dev.sourav.qrforge
+package dev.sourav.qrlinko
 
 import android.content.Intent
 import android.os.Bundle
@@ -134,7 +134,7 @@ data class AppliedDesign(val style:Style,val logo:String?,val bitmap:android.gra
                 }
                 if(vector){
                     editor.pending=item.svg.toByteArray()
-                    saveSvg.launch("QRForge.svg")
+                    saveSvg.launch("QRLinko.svg")
                 }else{
                     editor.applied=AppliedDesign(style,logo,large)
                     editor.editing=false
