@@ -4,73 +4,43 @@ import android.content.Context
 import android.graphics.*
 import android.net.Uri
 import androidx.core.content.FileProvider
-import com.caverock.androidsvg.SVG
-import com.google.zxing.*
-import com.google.zxing.common.HybridBinarizer
-import com.google.zxing.qrcode.QRCodeReader
-import java.io.ByteArrayOutputStream
+import com.google.mlkit.vision.barcode.*
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.common.InputImage
+import io.github.alexzhirkevich.qrose.QroseEncoders
+import io.github.alexzhirkevich.qrose.matrix.QR
+import io.github.alexzhirkevich.qrose.matrix.qr.QrErrorCorrection
 import java.io.File
-import java.util.Base64
 
-data class Draft(val content:String,val svg:String,val preview:Bitmap,val readable:Boolean)
-
-fun raster(svg:String,side:Int):Bitmap {
-    val bitmap=Bitmap.createBitmap(side,side,Bitmap.Config.ARGB_8888)
-    SVG.getFromString(svg).renderToCanvas(Canvas(bitmap),RectF(0f,0f,side.toFloat(),side.toFloat()))
-    return bitmap
-}
-
-fun verifies(pic:Bitmap,expected:String):Boolean{
-    val side=pic.width
-    val pixels=IntArray(side*side)
-    pic.getPixels(pixels,0,side,0,0,side,side)
-    return runCatching {
-        val reader=QRCodeReader()
-        val src=RGBLuminanceSource(side,side,pixels)
-        reader.decode(BinaryBitmap(HybridBinarizer(src))).text==expected
-    }.getOrDefault(false)
-}
-
-fun draft(content:String,style:Style,logo:String?):Draft{
-    val svg=artwork(content,style,logo)
-    val preview=raster(svg,768)
-    return Draft(content,svg,preview,verifies(preview,content))
-}
-
-fun Context.readLogo(uri:Uri):String {
-    val opts=BitmapFactory.Options().apply{inJustDecodeBounds=true}
-    fun decode()=contentResolver.openInputStream(uri)!!.use {BitmapFactory.decodeStream(it,null,opts)}
-    decode()
-    require(opts.outWidth>0 && opts.outHeight>0)
-    while(maxOf(opts.outWidth,opts.outHeight)/opts.inSampleSize>640)opts.inSampleSize*=2
-    opts.inJustDecodeBounds=false
-    val src=requireNotNull(decode())
-    val out=Bitmap.createBitmap(320,320,Bitmap.Config.ARGB_8888)
-    val scale=320f/maxOf(src.width,src.height)
-    val x=(320-src.width*scale)/2
-    val y=(320-src.height*scale)/2
-    Canvas(out).drawBitmap(src,null,RectF(x,y,320-x,320-y),Paint(Paint.FILTER_BITMAP_FLAG))
-    return ByteArrayOutputStream().use {
-        out.compress(Bitmap.CompressFormat.PNG,100,it)
-        Base64.getEncoder().encodeToString(it.toByteArray())
+fun render(value: String, ink: Int, rounded: Boolean): Bitmap {
+    val matrix = QroseEncoders.QR(QrErrorCorrection.M).encode(value)
+    val n = matrix.width
+    val scale = 1440 / (n + 8)
+    val size = scale * (n + 8)
+    val output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(output)
+    canvas.drawColor(Color.WHITE)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink }
+    for (y in 0 until n) for (x in 0 until n) {
+        if (!matrix[x,y]) continue
+        val left = (x + 4f) * scale
+        val top = (y + 4f) * scale
+        val finder = (x < 8 && y < 8) || (x >= n-8 && y < 8) || (x < 8 && y >= n-8)
+        val radius = if (rounded && !finder) scale * .32f else 0f
+        canvas.drawRoundRect(left, top, left + scale, top + scale, radius, radius, paint)
     }
+    return output
 }
 
-fun Draft.bytes(vector:Boolean):ByteArray{
-    check(readable)
-    val large=raster(svg,2048)
-    check(verifies(large,content)){"Try a simpler design before exporting."}
-    if(vector)return svg.toByteArray()
-    return ByteArrayOutputStream().use {
-        check(large.compress(Bitmap.CompressFormat.PNG,100,it))
-        it.toByteArray()
+fun Context.imageFile(name: String) = File(File(cacheDir,"images").apply { mkdirs() },name)
+fun Context.imageUri(name: String): Uri =
+    FileProvider.getUriForFile(this,"$packageName.files",imageFile(name))
+
+fun decode(image: InputImage, complete: (String?) -> Unit) {
+    val options = BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+    val scanner = BarcodeScanning.getClient(options)
+    scanner.process(image).addOnCompleteListener {
+        scanner.close()
+        complete(if (it.isSuccessful) it.result.firstOrNull()?.rawValue else null)
     }
-}
-
-fun Context.sharedPng(data:ByteArray):Uri{
-    val dir=File(cacheDir,"images").apply{mkdirs()}
-    dir.listFiles()?.filter{it.lastModified()<System.currentTimeMillis()-86400000L}?.forEach{it.delete()}
-    val file=File.createTempFile("QRForge-", ".png",dir)
-    file.writeBytes(data)
-    return FileProvider.getUriForFile(this,"$packageName.files",file)
 }

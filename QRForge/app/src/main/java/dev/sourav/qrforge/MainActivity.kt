@@ -1,223 +1,317 @@
 package dev.sourav.qrforge
-
-import android.content.Intent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import android.content.*
+import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import androidx.activity.compose.*
 import androidx.activity.result.contract.ActivityResultContracts.*
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
+import androidx.compose.ui.text.input.*
+import androidx.compose.ui.unit.*
+import com.google.mlkit.vision.common.InputImage
 import kotlinx.coroutines.*
-
-class Editor : ViewModel(){
-    var type by mutableStateOf("Website")
-    val fields=mutableStateListOf("","","")
-    var tab by mutableIntStateOf(0)
-    var style by mutableStateOf(presets.getValue("Lagoon"))
-    var logo by mutableStateOf<String?>(null)
-    var pending:ByteArray?=null
-    private val history=mutableStateListOf<Style>()
-    val canUndo get()=history.isNotEmpty()
-    fun undo(){ if(canUndo)style=history.removeAt(history.lastIndex) }
-    fun update(next:Style){
-        if(next==style)return
-        if(history.size==40)history.removeAt(0)
-        history.add(style)
-        style=next
-    }
-}
-
-class MainActivity:ComponentActivity(){
-    override fun onCreate(savedInstanceState:Bundle?){
+import org.json.JSONArray
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val editor=ViewModelProvider(this)[Editor::class.java]
-        setContent{
-            val colors=if(isSystemInDarkTheme()) darkColorScheme(primary=Color(0xff84e4ce),onPrimary=Color(0xff00372d),
-                background=Color(0xff10191f),surface=Color(0xff19262c))
-            else lightColorScheme(primary=Color(0xff006754),background=Color(0xfff0f5f5),
-                surface=Color.White,onSurface=Color(0xff142338),onBackground=Color(0xff142338))
-            MaterialTheme(colorScheme=colors){Studio(editor)}
+        setContent {
+            val colors = if (isSystemInDarkTheme()) darkColorScheme(
+                primary = Color(0xff7fe1cd), background = Color(0xff101c29),
+                surface = Color(0xff152332), onPrimary = Color(0xff00382e)
+            ) else lightColorScheme(
+                primary = Color(0xff006b5c), background = Color(0xffeff4f7),
+                surface = Color.White, onSurface = Color(0xff142841)
+            )
+            MaterialTheme(colorScheme = colors) { Studio(androidx.lifecycle.ViewModelProvider(this@MainActivity)[Editor::class.java]) }
         }
     }
 }
-
-private fun color(hex:String)=Color(android.graphics.Color.parseColor("#$hex"))
-
-@Composable private fun Strip(content:@Composable RowScope.()->Unit){
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp),
-        verticalAlignment=Alignment.CenterVertically,content=content)
-}
-
-@Composable private fun Chips(items:List<String>,selected:Int,select:(Int)->Unit){
-    Strip{
-        items.forEachIndexed{i,item->
-            val active=selected==i
-            Surface(onClick={select(i)},shape=RoundedCornerShape(14.dp),
-                color=if(active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                contentColor=if(active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface){
-                Box(Modifier.heightIn(min=46.dp).padding(horizontal=15.dp),contentAlignment=Alignment.Center){
-                    Text(item,fontWeight=FontWeight.SemiBold,fontSize=14.sp)
+private val inks = listOf(0xff142841,0xff006354,0xff304eb0,0xff672395,0xff982549).map { Color(it) }
+@Composable
+private fun Studio(editor: Editor) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val keyboard = LocalSoftwareKeyboardController.current
+    val prefs = remember { ctx.getSharedPreferences("codes",Context.MODE_PRIVATE) }
+    var saved by remember {
+        val json = JSONArray(prefs.getString("items","[]") ?: "[]")
+        mutableStateOf(List(json.length()) { json.getString(it) })
+    }
+    fun store(entries: List<String>) {
+        saved = entries.distinct().take(50)
+        prefs.edit().putString("items",JSONArray(saved).toString()).apply()
+    }
+    fun tell(message: String) = Toast.makeText(ctx,message,Toast.LENGTH_SHORT).show()
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    var type by rememberSaveable { mutableStateOf("Website") }
+    var a by rememberSaveable { mutableStateOf("") }
+    var b by rememberSaveable { mutableStateOf("") }
+    var c by rememberSaveable { mutableStateOf("") }
+    var ink by rememberSaveable { mutableIntStateOf(0) }
+    var rounded by rememberSaveable { mutableStateOf(false) }
+    var result by rememberSaveable { mutableStateOf("") }
+    var scanned by rememberSaveable { mutableStateOf("") }
+    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    fun show(value: String) {
+        keyboard?.hide()
+        bitmap = null
+        editor.clear()
+        result = value
+        page = 0
+        scope.launch { scroll.scrollTo(0) }
+    }
+    LaunchedEffect(result,ink,rounded) {
+        bitmap = null
+        if (result.isNotEmpty()) {
+            try {
+                bitmap = withContext(Dispatchers.Default) { render(result,inks[ink].toArgb(),rounded) }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { result = ""; tell("Could not encode this content. Try a shorter value.") }
+        }
+    }
+    fun read(uri: Uri, photo: Boolean = false) {
+        busy = true
+        scanned = ""
+        scope.launch {
+            try {
+                val image = withContext(Dispatchers.IO) { InputImage.fromFilePath(ctx,uri) }
+                decode(image) {
+                    busy = false
+                    scanned = it.orEmpty()
+                    if (scanned.isEmpty()) tell("No QR found. Try a closer, sharper photo.")
                 }
-            }
+            } catch (_: Exception) { busy = false; tell("Unable to read image.") }
+            finally { if (photo) ctx.imageFile("camera.jpg").delete() }
         }
     }
-}
-
-@Composable private fun Studio(editor:Editor){
-    val ctx=LocalContext.current
-    val scope=rememberCoroutineScope()
-    val palette=MaterialTheme.colorScheme
-    val type=editor.type
-    val entries=editor.fields.toList()
-    val style=editor.style
-    val logo=editor.logo
-    val sample=entries.all{it.isBlank()}
-    val result=remember(type,entries){
-        runCatching{if(sample)"https://example.com" else payload(type,entries[0],entries[1],entries[2])}
+    val camera = rememberLauncherForActivityResult(TakePicture()) {
+        if (it) read(ctx.imageUri("camera.jpg"),true) else ctx.imageFile("camera.jpg").delete()
     }
-    val content=result.getOrNull()
-    var busy by remember{mutableStateOf(false)}
-    val design by key(content,style,logo){
-        produceState<Result<Draft>?>(null){
-            if(content!=null){
-                delay(200)
-                value=withContext(Dispatchers.Default){runCatching{draft(content,style,logo)}}
-            }
+    val gallery = rememberLauncherForActivityResult(GetContent()) { if (it != null) read(it) }
+    val save = rememberLauncherForActivityResult(CreateDocument("image/png")) { uri ->
+        if (uri != null) scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    ctx.imageFile("export.png").inputStream().use { input ->
+                        checkNotNull(ctx.contentResolver.openOutputStream(uri)).use { input.copyTo(it) }
+                    }
+                }
+                tell("PNG saved")
+            } catch (_: Exception) { tell("Couldn't save the file.") }
         }
     }
-    val current=design?.getOrNull()
-    val message=when{
-        result.isFailure->result.exceptionOrNull()?.message
-        design?.isFailure==true->design?.exceptionOrNull()?.message?:"Try shorter content."
-        current==null->"Updating preview…"
-        sample->"Sample preview · enter your content to export"
-        !current.readable->"Couldn’t read this design. Simplify it or remove the logo."
-        else->"✓  Readable preview"
-    }
-    fun notify(text:String)=Toast.makeText(ctx,text,Toast.LENGTH_LONG).show()
-    val pick=rememberLauncherForActivityResult(GetContent()){uri->
-        if(uri!=null)scope.launch{
-            busy=true
-            try{editor.logo=withContext(Dispatchers.IO){ctx.readLogo(uri)}}
-            catch(_:Exception){notify("Choose a different image.")}
-            finally{busy=false}
-        }
-    }
-    val write:(android.net.Uri?)->Unit={uri->
-        val data=editor.pending
-        editor.pending=null
-        if(uri!=null && data!=null)scope.launch{
-            busy=true
-            try{
-                withContext(Dispatchers.IO){ctx.contentResolver.openOutputStream(uri,"wt")!!.use{it.write(data)}}
-                notify("QR saved")
-            }catch(_:Exception){notify("Unable to write this file.")}
-            finally{busy=false}
-        } else if(uri!=null)notify("The export expired. Please save again.")
-    }
-    val savePng=rememberLauncherForActivityResult(CreateDocument("image/png"),write)
-    val saveSvg=rememberLauncherForActivityResult(CreateDocument("image/svg+xml"),write)
-    fun export(vector:Boolean,share:Boolean=false){
-        val item=current?:return
-        if(sample || busy || !item.readable)return
-        busy=true
-        scope.launch{
-            try{
-                val bytes=withContext(Dispatchers.Default){item.bytes(vector)}
-                if(share){
-                    val uri=withContext(Dispatchers.IO){ctx.sharedPng(bytes)}
-                    val send=Intent(Intent.ACTION_SEND).apply{
-                        this.type="image/png"
-                        putExtra(Intent.EXTRA_STREAM,uri)
+    fun export(image: Bitmap, share: Boolean) {
+        busy = true
+        scope.launch {
+            try {
+                val name = if (share) "QR-${System.currentTimeMillis()}.png" else "export.png"
+                withContext(Dispatchers.IO) {
+                    ctx.imageFile(name).outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG,100,it)) }
+                }
+                if (share) {
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "image/png"
+                        putExtra(Intent.EXTRA_STREAM,ctx.imageUri(name))
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    ctx.startActivity(Intent.createChooser(send,"Share QR"))
-                }else{
-                    editor.pending=bytes
-                    if(vector)saveSvg.launch("QRForge.svg") else savePng.launch("QRForge.png")
-                }
-            }catch(e:Exception){editor.pending=null;notify("Export failed. Try a simpler design.")}
-            finally{busy=false}
+                    ctx.startActivity(Intent.createChooser(intent,"Share QR code"))
+                } else save.launch("QRForge.png")
+            } catch (_: Exception) { tell("Could not export this image.") }
+            finally { busy = false }
         }
     }
-    val ready=current?.readable==true && !sample && !busy
-    Scaffold(containerColor=palette.background,bottomBar={
-        Surface(color=palette.surface){
-            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                Button({export(false)},Modifier.weight(1.4f),enabled=ready){Text("Save PNG")}
-                OutlinedButton({export(true)},Modifier.weight(1f),enabled=ready){Text("SVG")}
-                OutlinedButton({export(false,true)},Modifier.weight(1.1f),enabled=ready){Text("Share")}
+    BackHandler(page != 0 || result.isNotEmpty()) {
+        if (page != 0) page = 0 else { editor.clear(); result = "" }
+    }
+    val tabs = listOf("Create","Scan","Saved")
+    val palette = MaterialTheme.colorScheme
+    Scaffold(bottomBar = {
+        NavigationBar(containerColor = palette.surface) {
+            tabs.forEachIndexed { i, label ->
+                NavigationBarItem(selected = page == i, onClick = {
+                    keyboard?.hide()
+                    page = i
+                    scope.launch { scroll.scrollTo(0) }
+                }, icon = {
+                    if (i == 1) Glyph("Scan") else Icon(if (i == 0) Icons.Default.Add else Icons.Default.Favorite,null)
+                },colors = NavigationBarItemDefaults.colors(indicatorColor = palette.primary.copy(alpha = .13f),
+                    selectedIconColor = palette.primary, selectedTextColor = palette.primary),
+                    label = { Text(label,fontWeight = FontWeight.SemiBold) })
             }
         }
-    }){padding->
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding).imePadding()){
-            val compact=maxHeight<475.dp
-            val side=(maxHeight*.36f).coerceIn(128.dp,280.dp)
-            Column(Modifier.fillMaxWidth().then(if(compact)Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                .padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                    Text("QRForge",Modifier.weight(1f),fontSize=23.sp,fontWeight=FontWeight.Bold,letterSpacing=(-.8).sp)
-                    TextButton({editor.undo()},enabled=editor.canUndo){Text("Undo")}
-                    TextButton({editor.update(Style(pattern=0,eye=0));editor.logo=null}){Text("Reset style")}
-                }
-                Surface(shape=RoundedCornerShape(26.dp),color=palette.surface){
-                    Column(Modifier.fillMaxWidth().padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                        Box(Modifier.size(side),contentAlignment=Alignment.Center){
-                            if(current!=null)Image(current.preview.asImageBitmap(),"QR preview",Modifier.fillMaxSize())
-                            else if(content!=null && design==null)CircularProgressIndicator()
-                            else Text("Preview unavailable")
-                        }
-                        Text(message.orEmpty(),color=if(ready || sample)palette.primary else palette.onSurface,fontSize=13.sp)
-                    }
-                }
-                if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-                Surface(shape=RoundedCornerShape(16.dp),color=palette.surface){
-                    Row(Modifier.fillMaxWidth().padding(4.dp)){
-                        listOf("Content","Colors","Shapes","Logo").forEachIndexed { index,title ->
-                            val active=editor.tab==index
-                            Surface(onClick={editor.tab=index},modifier=Modifier.weight(1f),shape=RoundedCornerShape(13.dp),
-                                color=if(active)palette.primary else palette.surface,
-                                contentColor=if(active)palette.onPrimary else palette.onSurface){
-                                Box(Modifier.heightIn(min=46.dp),contentAlignment=Alignment.Center){
-                                    Text(title,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+    }) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize().imePadding().verticalScroll(scroll)
+            .padding(20.dp),verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.mark),null,Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)))
+                Spacer(Modifier.width(10.dp))
+                Text("QRForge",fontWeight = FontWeight.Bold,fontSize = 21.sp,letterSpacing = (-0.6).sp)
+                Spacer(Modifier.weight(1f))
+                Text("On device",Modifier.background(palette.primary.copy(alpha = .10f),CircleShape).padding(horizontal = 12.dp,vertical = 6.dp),
+                    color = palette.primary,fontSize = 12.sp,fontWeight = FontWeight.SemiBold)
+            }
+            Banner(when(page) { 1 -> "Scan a code"; 2 -> "Saved codes"; else -> if (result.isEmpty()) "Create a code" else "Your QR code" },
+                when(page) { 1 -> "CAMERA  /  GALLERY"; 2 -> "MY COLLECTION"; else -> if (result.isEmpty()) "QR STUDIO" else "STYLE & EXPORT" })
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            when (page) {
+                0 -> if (result.isEmpty()) {
+                    var expanded by remember { mutableStateOf(false) }
+                    var reveal by remember(type) { mutableStateOf(false) }
+                    val quick = listOf("Website","Wi-Fi","Text","UPI")
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        (quick + "More").forEach { key ->
+                            val selected = type == key || (key == "More" && type !in quick)
+                            Surface(onClick = {
+                                if (key == "More") expanded = true
+                                else if (key != type) { type = key; a = ""; b = ""; c = "" }
+                            },modifier = Modifier.weight(1f),shape = RoundedCornerShape(17.dp),
+                                color = if (selected) palette.primary else palette.surface,
+                                contentColor = if (selected) palette.onPrimary else palette.onSurface) {
+                                Column(Modifier.padding(vertical = 12.dp),horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Glyph(key)
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(if (key == "Website") "Link" else key,fontSize = 12.sp,fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
                     }
+                    if (expanded) AlertDialog(onDismissRequest = { expanded = false },
+                        title = { Text("More code types") },
+                        text = {
+                            Column(Modifier.verticalScroll(rememberScrollState())) {
+                                formats.keys.filterNot { it in quick }.forEach { key ->
+                                    DropdownMenuItem(text = { Text(key) },onClick = {
+                                        if (key != type) { type = key; a = ""; b = ""; c = "" }
+                                        expanded = false
+                                    })
+                                }
+                            }
+                        },confirmButton = { TextButton({ expanded = false }) { Text("Close") } })
+                    Panel {
+                        Text(if (type == "Wi-Fi") "Network details" else "$type details",
+                            fontSize = 20.sp,fontWeight = FontWeight.Bold)
+                        formats.getValue(type).forEachIndexed { i, label ->
+                            val secret = type == "Wi-Fi" && i == 1
+                            val multi = type == "Text" || label.startsWith("Body") || label.startsWith("Message")
+                            OutlinedTextField(listOf(a,b,c)[i],{ value ->
+                                if (value.length <= 2000) when(i) { 0 -> a = value; 1 -> b = value; else -> c = value }
+                            },Modifier.fillMaxWidth(),label = { Text(if (secret) "WPA password" else label) },
+                                trailingIcon = if (secret) {{ TextButton({ reveal = !reveal }) { Text(if (reveal) "Hide" else "Show") } }} else null,
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                    keyboardType = if (secret) KeyboardType.Password else if (type == "Website") KeyboardType.Uri else KeyboardType.Text),
+                                visualTransformation = if (secret && !reveal) PasswordVisualTransformation() else VisualTransformation.None,
+                                singleLine = !multi,minLines = if (type == "Text") 4 else 1,
+                                colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = palette.outlineVariant),
+                                shape = RoundedCornerShape(15.dp))
+                        }
+                        if (type == "Wi-Fi") Text("Leave blank for an open network. Anyone who scans this code can read the password.",
+                            style = MaterialTheme.typography.bodySmall,color = palette.onSurfaceVariant)
+                        if (type == "UPI") Text("Verify the payee before sharing.",style = MaterialTheme.typography.bodySmall)
+                        Button({
+                            try { show(payload(type,a,b,c)) }
+                            catch (e: IllegalArgumentException) { tell(e.message ?: "Check your input.") }
+                        },Modifier.fillMaxWidth().heightIn(min = 54.dp),shape = RoundedCornerShape(16.dp)) {
+                            Text("Generate QR code",fontWeight = FontWeight.Bold,fontSize = 16.sp)
+                            Spacer(Modifier.width(10.dp))
+                            Icon(Icons.Default.KeyboardArrowRight,null)
+                        }
+                    }
+                } else {
+                    val image = editor.applied?.bitmap ?: bitmap
+                    if (editor.editing) DesignDialog(editor, result)
+                    Panel {
+                        Box(Modifier.fillMaxWidth().background(Color.White,RoundedCornerShape(20.dp)),contentAlignment = Alignment.Center) {
+                            if (image == null) CircularProgressIndicator()
+                            else Image(image.asImageBitmap(),"Generated QR code",Modifier.size(280.dp).clip(RoundedCornerShape(18.dp)))
+                        }
+                        if (editor.applied == null) {
+                            Text("Ink color",fontWeight = FontWeight.Bold)
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween) {
+                                inks.forEachIndexed { i, color ->
+                                    Box(Modifier.size(44.dp).background(color,CircleShape).clickable { ink = i },contentAlignment = Alignment.Center) {
+                                        if (ink == i) Icon(Icons.Default.Check,"Selected ink",tint = Color.White)
+                                    }
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Rounded dots",Modifier.weight(1f))
+                                Switch(rounded,{ rounded = it })
+                            }
+                        } else {
+                            TextButton({ editor.clear() }) { Text("Restore original") }
+                        }
+                        OutlinedButton({ editor.begin(inks[ink].toArgb(), rounded) },
+                            Modifier.fillMaxWidth(), enabled = image != null && !busy) {
+                            Text("Edit design")
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button({ image?.let { export(it,false) } },Modifier.weight(1f),enabled = image != null && !busy) { Text("Save PNG") }
+                        OutlinedButton({ image?.let { export(it,true) } },Modifier.weight(1f),enabled = image != null && !busy) { Text("Share") }
+                    }
+                    if (!result.startsWith("WIFI:",true)) {
+                        TextButton({ store(listOf(result) + saved); tell("Saved on device") },enabled = result !in saved) {
+                            Text(if (result in saved) "In saved codes" else "Keep in saved codes")
+                        }
+                    }
+                    OutlinedButton({ editor.clear(); result = "" },Modifier.fillMaxWidth()) { Text("Back to creator") }
                 }
-                key(editor.tab){
-                    Column(Modifier.fillMaxWidth().then(if(compact)Modifier else Modifier.weight(1f).verticalScroll(rememberScrollState()))
-                        .padding(bottom=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                        when(editor.tab){
-                            0->ContentPanel(editor)
-                            1->ColorPanel(editor)
-                            2->ShapePanel(editor)
-                            else->{
-                                Heading("Center logo")
-                                Text("Pick a square image with a transparent background for best results. SVG exports embed the logo as a PNG.")
-                                Button({pick.launch("image/*")},enabled=!busy){Text(if(logo==null)"Choose image" else "Replace image")}
-                                if(logo!=null)OutlinedButton({editor.logo=null}){Text("Remove logo")}
+                1 -> {
+                    Panel {
+                        Text("Scan from a photo",fontWeight = FontWeight.Bold,fontSize = 20.sp)
+                        Text("Keep all four corners in view. You can also pick a screenshot.",color = palette.onSurfaceVariant)
+                        Button({ try { camera.launch(ctx.imageUri("camera.jpg")) } catch (_: Exception) { tell("Camera unavailable. Choose an image.") } },
+                            Modifier.fillMaxWidth(),enabled = !busy) { Text("Take a photo") }
+                        OutlinedButton({ gallery.launch("image/*") },Modifier.fillMaxWidth(),enabled = !busy) { Text("Choose image") }
+                        Text("Scanned links never open automatically.",style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (scanned.isNotEmpty()) {
+                        SelectionContainer { Text(scanned) }
+                        TextButton({
+                            ctx.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("QR",scanned))
+                            tell("Copied")
+                        }) { Text("Copy contents") }
+                        Button({ show(scanned) }) { Text("Recreate code") }
+                    }
+                }
+                else -> {
+                    if (saved.isEmpty()) {
+                        Panel {
+                            Icon(Icons.Default.Favorite,null,tint = palette.primary,modifier = Modifier.size(32.dp))
+                            Text("Your collection is empty",style = MaterialTheme.typography.titleLarge)
+                            Text("Generate a code and choose “Keep in saved codes” to find it here.")
+                            Button({ show("") }) { Text("Create a code") }
+                        }
+                    } else Text("${saved.size} of 50 saved on this device",color = palette.onSurfaceVariant)
+                    saved.forEach { item ->
+                        Surface(shape = RoundedCornerShape(18.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment = Alignment.CenterVertically) {
+                                Text(item,Modifier.weight(1f).clickable { show(item) }.padding(8.dp),maxLines = 3)
+                                IconButton({ show(item) }) { Icon(Icons.Default.KeyboardArrowRight,"Show code") }
+                                IconButton({ store(saved - item) }) { Icon(Icons.Default.Delete,"Delete") }
                             }
                         }
                     }
@@ -227,99 +321,74 @@ private fun color(hex:String)=Color(android.graphics.Color.parseColor("#$hex"))
     }
 }
 
-@Composable private fun Heading(text:String){
-    Text(text,fontSize=17.sp,fontWeight=FontWeight.SemiBold)
+@Composable
+private fun Panel(content: @Composable ColumnScope.() -> Unit) {
+    Surface(Modifier.fillMaxWidth(),shape = RoundedCornerShape(24.dp),shadowElevation = 1.dp) {
+        Column(Modifier.padding(18.dp),verticalArrangement = Arrangement.spacedBy(14.dp),content = content)
+    }
 }
 
-@Composable private fun ContentPanel(e:Editor){
-    val keys=formats.keys.toList()
-    Chips(keys,keys.indexOf(e.type)){i->
-        if(e.type!=keys[i]){
-            e.type=keys[i]
-            e.fields.indices.forEach{e.fields[it]=""}
-        }
-    }
-    formats.getValue(e.type).forEachIndexed{i,name->
-        val secret=e.type=="Wi-Fi" && i==1
-        OutlinedTextField(e.fields[i],{if(it.length<=1600)e.fields[i]=it},Modifier.fillMaxWidth(),
-            label={Text(name)},shape=RoundedCornerShape(16.dp),
-            visualTransformation=if(secret)PasswordVisualTransformation() else VisualTransformation.None,
-            singleLine=e.type!="Text" && !name.startsWith("Message") && !name.startsWith("Body"))
-    }
-    if(e.type=="Wi-Fi")Text("Anyone who scans this code can read the Wi-Fi credentials.")
-    if(e.type=="UPI")Text("Verify the payment details before sharing.")
-    Heading("Quick styles")
-    Strip{
-        presets.forEach{(label,preset)->
-            OutlinedButton({e.update(preset)}){
-                Box(Modifier.size(15.dp).background(color(preset.ink),CircleShape))
-                Spacer(Modifier.width(6.dp))
-                Text(label)
+@Composable
+private fun Banner(title: String, caption: String) {
+    val mint = Color(0xff76f1cd)
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+        .background(Brush.linearGradient(listOf(Color(0xff11233e),Color(0xff114c53))))) {
+        androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+            val center = Offset(size.width - 36.dp.toPx(),size.height * .48f)
+            repeat(5) { i ->
+                drawCircle(mint.copy(alpha = .13f), (28 + 16*i).dp.toPx(),center,
+                    style = Stroke(1.dp.toPx()))
             }
-        }
-    }
-}
-
-@Composable private fun ColorPanel(e:Editor){
-    val s=e.style
-    Row(verticalAlignment=Alignment.CenterVertically){
-        Text("Diagonal gradient",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
-        Switch(s.blend,{e.update(s.copy(blend=it))})
-    }
-    ColorField("Ink",s.ink){e.update(s.copy(ink=it))}
-    if(s.blend)ColorField("Gradient end",s.end){e.update(s.copy(end=it))}
-    ColorField("Background",s.paper,true){e.update(s.copy(paper=it))}
-}
-
-@Composable private fun ColorField(name:String,value:String,light:Boolean=false,update:(String)->Unit){
-    val choices=if(light)listOf("FFFFFF","F1FAFF","FFF7E0","FCEBF5","E6FFF3","F2E9FF") else
-        listOf("101820","123F98","006754","812460","632DA4","943810")
-    OutlinedTextField(value,{input->
-        val hex=input.removePrefix("#").uppercase()
-        if(hex.length<=6 && hex.all{it in "0123456789ABCDEF"})update(hex)
-    },Modifier.fillMaxWidth(),label={Text(name)},prefix={Text("#")},singleLine=true)
-    Strip{
-        choices.forEach{hex->
-            Box(Modifier.size(46.dp).clip(CircleShape).background(color(hex))
-                .border(if(value==hex)3.dp else 1.dp,MaterialTheme.colorScheme.outline,CircleShape)
-                .clickable(onClickLabel="Use $hex"){update(hex)})
-        }
-    }
-}
-
-@Composable private fun ShapePanel(e:Editor){
-    val s=e.style
-    Heading("Pattern")
-    ShapeChoices(patterns,s.pattern,false){e.update(s.copy(pattern=it))}
-    Heading("Corner markers")
-    ShapeChoices(eyes,s.eye,true){e.update(s.copy(eye=it))}
-    Text("Test a printed sample with another phone before making multiple copies.",fontSize=14.sp)
-}
-
-@Composable private fun ShapeChoices(labels:List<String>,selected:Int,corner:Boolean,choose:(Int)->Unit){
-    val palette=MaterialTheme.colorScheme
-    Strip{
-        labels.forEachIndexed{i,name->
-            val icon by produceState<android.graphics.Bitmap?>(null,i,corner){
-                value=withContext(Dispatchers.Default){
-                    runCatching{
-                        val template=Style(pattern=if(corner)0 else i,eye=if(corner)i else 0)
-                        val svg=artwork("A",template)
-                        val box=if(corner)"300 300 900 900" else "1170 1170 560 560"
-                        raster(svg.replace("0 0 2900 2900",box),112)
-                    }.getOrNull()
-                }
-            }
-            Surface(onClick={choose(i)},shape=RoundedCornerShape(16.dp),
-                color=palette.surface,
-                border=BorderStroke(if(selected==i)2.dp else 1.dp,if(selected==i)palette.primary else palette.outlineVariant)){
-                Column(Modifier.width(82.dp).padding(vertical=9.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(8.dp)).background(Color.White)){
-                        icon?.let{Image(it.asImageBitmap(),null,Modifier.fillMaxSize())}
-                    }
-                    Text(name,Modifier.padding(top=4.dp),fontSize=13.sp)
+            val unit = 6.dp.toPx()
+            val pattern = listOf("1110101","1010011","1110100","0001011","1011101","0110010","1101101")
+            pattern.forEachIndexed { y, row ->
+                row.forEachIndexed { x, bit ->
+                    if (bit == '1') drawRect(mint,center + Offset((x-3.5f)*unit,(y-3.5f)*unit),Size(unit*.84f,unit*.84f))
                 }
             }
         }
+        Column(Modifier.padding(start = 20.dp,end = 70.dp,top = 21.dp,bottom = 21.dp)) {
+            Text(caption,color = mint,fontSize = 11.sp,letterSpacing = 1.6.sp,fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text(title,color = Color.White,fontSize = 27.sp,lineHeight = 32.sp,
+                letterSpacing = (-.8).sp,fontWeight = FontWeight.Bold)
+        }
     }
 }
+
+@Composable
+private fun Glyph(kind: String) {
+    val color = LocalContentColor.current
+    if (kind == "UPI" || kind == "Text") {
+        Box(Modifier.size(24.dp),contentAlignment = Alignment.Center) {
+            Text(if (kind == "UPI") "₹" else "Tt",fontSize = 19.sp,lineHeight = 22.sp,fontWeight = FontWeight.Bold)
+        }
+        return
+    }
+    androidx.compose.foundation.Canvas(Modifier.size(24.dp)) {
+        val u = size.width / 24f
+        val pen = Stroke(2*u,cap = StrokeCap.Round)
+        fun p(x: Int,y: Int) = Offset(x*u,y*u)
+        fun line(a: Offset,b: Offset) = drawLine(color,a,b,2*u,StrokeCap.Round)
+        when (kind) {
+            "Wi-Fi" -> {
+                for (r in listOf(6,10,14)) drawArc(color,225f,90f,false,p(12-r,19-r),Size(2*r*u,2*r*u),style = pen)
+                drawCircle(color,1.6f*u,p(12,19))
+            }
+            "Website" -> {
+                drawCircle(color,9*u,style = pen)
+                drawOval(color,p(8,3),Size(8*u,18*u),style = pen)
+                line(p(3,12),p(21,12))
+            }
+            "Scan" -> {
+                for (x in listOf(3,21)) for (y in listOf(3,21)) {
+                    line(p(x,y),p(if (x == 3) 8 else 16,y))
+                    line(p(x,y),p(x,if (y == 3) 8 else 16))
+                }
+                line(p(5,12),p(19,12))
+            }
+            else -> for (x in listOf(5,12,19)) drawCircle(color,1.8f*u,p(x,12))
+        }
+    }
+}
+
