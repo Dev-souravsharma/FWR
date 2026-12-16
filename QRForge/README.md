@@ -1,26 +1,29 @@
-# QRForge
+# QRForge 1.0 · Custom QR designer
 
-Native Kotlin and Jetpack Compose QR utility for Android 8.0 and newer.
+One offline workflow for Android 8 and later. The app starts in the designer. There is no scanner screen, history, account, paywall, ad SDK or backend in this branch.
 
-## Run in Android Studio
+## Create a design
 
-1. Extract the archive. Open the QRForge folder containing settings.gradle.kts.
-2. Use Android Studio Otter 2 Feature Drop or newer with the bundled JDK 21 or JDK 17. Install Android SDK Platform 36 and Build Tools 35.0.0 in SDK Manager.
-3. Allow Gradle sync to finish. The first sync requires internet access to Google Maven, Maven Central, and Gradle.
-4. Select the app configuration and an API 26+ device or emulator. Press Run. A physical device with a camera app is recommended for photo tests.
+1. Pick a content type and enter the details. The initial example.com sample cannot be exported. Swipe the content row to see all ten formats. Switching formats clears the input fields.
+2. Start from one of six quick styles or choose your own ink, gradient end and background. Hex values accept six digits. Choose dark ink on a light background.
+3. In Shapes, select a pattern and a corner marker. Each row scrolls horizontally. In Logo, use the system picker to insert an image. PNG with a transparent background works best.
+4. Save the 2048 × 2048 PNG, export SVG, or share a PNG. SVG keeps the QR shapes as vectors and embeds any logo as a raster image. Undo covers color and shape edits. Reset style also removes the logo.
 
-On macOS or Linux run `chmod +x gradlew` if extraction lost executable permissions. Run `./gradlew testDebugUnitTest assembleDebug` or on Windows `gradlew.bat testDebugUnitTest assembleDebug`. The debug APK is generated in app/build/outputs/apk/debug.
+The QR stores the supplied content. Design choices can change the encoded image, but QRForge does not host redirects or track scans. Anyone with the QR can read the payload, including Wi-Fi credentials. Check UPI details independently before sharing. The app holds the draft in memory, writes exports to the selected destination and creates temporary PNGs for sharing. Copies more than a day old are cleared on the next share.
 
-## Device checks
+## Implementation and checks
 
-- Create a Website code for example.com. Switch ink and rounded dots, export with Save PNG, then select it in Scan → Choose image. Expect https://example.com.
-- Select Share and open the PNG on a second device. Use Scan → Take a photo and confirm the same URL. Scanning uses the system camera and a bundled ML Kit model, with no live camera overlay.
-- Keep a code, restart, reopen it from Saved and delete it. Saved stores content only, with a limit of 50 entries. Wi-Fi payloads are excluded. Entries use private preferences without additional encryption. Shared images may remain in the app cache. Treat exported QR images like their original contents.
-- Verify payment recipients independently. UPI codes encode a payment request and do not verify accounts or process transactions.
-- Try a blank field, a malformed website and an out-of-range latitude. Try airplane mode after installation.
+- Payload.kt validates the fields. Artwork.kt creates a QRose matrix with high error correction, a four-module quiet zone and independent corner shapes. A 4.5:1 minimum luminance contrast is an editor rule.
+- Engine.kt renders the same SVG for the preview and export. ZXing Core only checks generated bitmaps in memory. An export requires a matching decode at preview and full size. This is a software check, not a print guarantee.
+- MainActivity.kt contains the Compose editor. No camera permissions are needed.
 
-## Source guide
+Open QRForge in Android Studio with JDK 21 and Android SDK 37. From the QRForge folder, run the following.
 
-Payload.kt formats and validates input. Engine.kt uses QRose 1.3.1 matrix encoding, Android Canvas and ML Kit. MainActivity.kt manages Compose screens, document export and sharing. PayloadTest.kt contains the JVM tests.
+```sh
+chmod +x gradlew
+./gradlew testDebugUnitTest assembleDebug
+```
 
-Static codes only. No backend, subscriptions or analytics. The scanner reads the first QR with a text result. For best results use a clear image of a single code.
+The debug APK is under app/build/outputs/apk/debug/. The application ID is dev.sourav.qrforge. A debug key may differ from other previews. Use a separate test device if preserving an older installation matters.
+
+Before publication, check compact screens, rotation, font scaling, dark mode, picker cancellation, Wi-Fi and payment encoding, sharing to another app and printing an SVG with an embedded logo. Scan the result on a second device. Sign a release bundle using the owner's upload key.
