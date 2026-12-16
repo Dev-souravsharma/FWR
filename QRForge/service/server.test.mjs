@@ -39,3 +39,24 @@ test('private dashboard, public pages, stable edits and expiry',async t=>{
   await get('/admin/'+id,{headers,method:'DELETE'})
   assert.equal((await get(path)).status,404)
 })
+test('art needs authorization and enforces workspace credits',async t=>{
+  const token='k'.repeat(32)
+  const s=service(':memory:',token,async prompt=>Buffer.from(prompt).toString('base64'),1).listen(0,'127.0.0.1')
+  t.after(()=>s.close())
+  await once(s,'listening')
+  const post=key=>fetch('http://127.0.0.1:'+s.address().port+'/admin/art',{
+    method:'POST',headers:{authorization:'Bearer '+key},body:JSON.stringify({prompt:'fern'})
+  })
+  assert.equal((await post('bad')).status,401)
+  assert.equal((await post(token)).status,200)
+  assert.equal((await post(token)).status,429)
+})
+import {active} from './play.mjs'
+test('entitlement requires purchased item or matching unexpired plan',()=>{
+  assert.equal(active('pro_lifetime',{purchaseState:2}),false)
+  assert.equal(active('pro_lifetime',{purchaseState:0}),true)
+  const receipt={subscriptionState:'SUBSCRIPTION_STATE_CANCELED',lineItems:[{productId:'pro_monthly',expiryTime:'2027-01-01T00:00Z'}]}
+  assert.equal(active('pro_monthly',receipt,0),true)
+  assert.equal(active('pro_yearly',receipt,0),false)
+  assert.equal(active('pro_monthly',receipt,Date.parse('2027-01-01')),false)
+})

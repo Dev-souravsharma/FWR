@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.*
 import com.google.mlkit.vision.common.InputImage
 import kotlinx.coroutines.*
 import org.json.JSONArray
-class MainActivity : ComponentActivity() {
+class MainActivity : androidx.fragment.app.FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -43,14 +43,15 @@ class MainActivity : ComponentActivity() {
                 primary = Color(0xff006b5c), background = Color(0xffeff4f7),
                 surface = Color.White, onSurface = Color(0xff142841)
             )
-            MaterialTheme(colorScheme = colors) { Studio() }
+            MaterialTheme(colorScheme = colors) { StoreProvider { Studio(intent) } }
         }
     }
 }
 private val inks = listOf(0xff142841,0xff006354,0xff304eb0,0xff672395,0xff982549).map { Color(it) }
 @Composable
-private fun Studio() {
+private fun Studio(intent: Intent) {
     val ctx = LocalContext.current
+    val pro = LocalStore.current.pro
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val prefs = remember { ctx.getSharedPreferences("codes",Context.MODE_PRIVATE) }
@@ -59,7 +60,7 @@ private fun Studio() {
         mutableStateOf(List(json.length()) { json.getString(it) })
     }
     fun store(entries: List<String>) {
-        saved = entries.distinct().take(50)
+        saved = entries.distinct()
         prefs.edit().putString("items",JSONArray(saved).toString()).apply()
     }
     fun tell(message: String) = Toast.makeText(ctx,message,Toast.LENGTH_SHORT).show()
@@ -71,6 +72,8 @@ private fun Studio() {
     var ink by rememberSaveable { mutableIntStateOf(0) }
     var rounded by rememberSaveable { mutableStateOf(false) }
     var result by rememberSaveable { mutableStateOf("") }
+    var matches by remember { mutableStateOf(emptyList<String>()) }
+    var scanImage by remember { mutableStateOf<Bitmap?>(null) }
     var scanned by rememberSaveable { mutableStateOf("") }
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -94,16 +97,29 @@ private fun Studio() {
     fun read(uri: Uri, photo: Boolean = false) {
         busy = true
         scanned = ""
+        matches = emptyList(); scanImage = null
         scope.launch {
             try {
-                val image = withContext(Dispatchers.IO) { InputImage.fromFilePath(ctx,uri) }
+                val source = withContext(Dispatchers.IO) { ctx.loadPhoto(uri) }
+                scanImage = source
+                val image = InputImage.fromBitmap(source,0)
                 decode(image) {
                     busy = false
-                    scanned = it.orEmpty()
+                    matches = it; scanned = it.firstOrNull().orEmpty()
                     if (scanned.isEmpty()) tell("No QR found. Try a closer, sharper photo.")
                 }
             } catch (_: Exception) { busy = false; tell("Unable to read image.") }
             finally { if (photo) ctx.imageFile("camera.jpg").delete() }
+        }
+    }
+    LaunchedEffect(intent) {
+        if (intent.action == Intent.ACTION_SEND) {
+            val uri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            if (uri?.scheme == "content" && uri.authority != ctx.packageName + ".files") {
+                page = 1
+                read(uri)
+            }
+            intent.action = null
         }
     }
     val camera = rememberLauncherForActivityResult(TakePicture()) {
@@ -145,7 +161,7 @@ private fun Studio() {
     BackHandler(page != 0 || result.isNotEmpty()) {
         if (page != 0) page = 0 else result = ""
     }
-    val tabs = listOf("Create","Scan","Saved")
+    val tabs = listOf("Create","Scan","Saved","Tools")
     val palette = MaterialTheme.colorScheme
     Scaffold(bottomBar = {
         NavigationBar(containerColor = palette.surface) {
@@ -155,7 +171,7 @@ private fun Studio() {
                     page = i
                     scope.launch { scroll.scrollTo(0) }
                 }, icon = {
-                    if (i == 1) Glyph("Scan") else Icon(if (i == 0) Icons.Default.Add else Icons.Default.Favorite,null)
+                    if (i == 3) Icon(Icons.Default.Settings,null) else if (i == 1) Glyph("Scan") else Icon(if (i == 0) Icons.Default.Add else Icons.Default.Favorite,null)
                 },colors = NavigationBarItemDefaults.colors(indicatorColor = palette.primary.copy(alpha = .13f),
                     selectedIconColor = palette.primary, selectedTextColor = palette.primary),
                     label = { Text(label,fontWeight = FontWeight.SemiBold) })
@@ -169,11 +185,11 @@ private fun Studio() {
                 Spacer(Modifier.width(10.dp))
                 Text("QRForge",fontWeight = FontWeight.Bold,fontSize = 21.sp,letterSpacing = (-0.6).sp)
                 Spacer(Modifier.weight(1f))
-                Text("On device",Modifier.background(palette.primary.copy(alpha = .10f),CircleShape).padding(horizontal = 12.dp,vertical = 6.dp),
+                Text(if (page == 3) "Tools" else "On device",Modifier.background(palette.primary.copy(alpha = .10f),CircleShape).padding(horizontal = 12.dp,vertical = 6.dp),
                     color = palette.primary,fontSize = 12.sp,fontWeight = FontWeight.SemiBold)
             }
-            Banner(when(page) { 1 -> "Scan a code"; 2 -> "Saved codes"; else -> if (result.isEmpty()) "Create a code" else "Your QR code" },
-                when(page) { 1 -> "CAMERA  /  GALLERY"; 2 -> "MY COLLECTION"; else -> if (result.isEmpty()) "QR STUDIO" else "STYLE & EXPORT" })
+            Banner(when(page) { 1 -> "Scan a code"; 2 -> "Saved codes"; 3 -> "Toolkit"; else -> if (result.isEmpty()) "Create a code" else "Your QR code" },
+                when(page) { 1 -> "CAMERA  /  GALLERY"; 2 -> "MY COLLECTION"; 3 -> "QRFORGE"; else -> if (result.isEmpty()) "QR STUDIO" else "STYLE & EXPORT" })
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             when (page) {
                 0 -> if (result.isEmpty()) {
@@ -262,15 +278,24 @@ private fun Studio() {
                         Button({ image?.let { export(it,false) } },Modifier.weight(1f),enabled = image != null && !busy) { Text("Save PNG") }
                         OutlinedButton({ image?.let { export(it,true) } },Modifier.weight(1f),enabled = image != null && !busy) { Text("Share") }
                     }
+                    Designer(result,inks[ink].toArgb(),rounded,::export)
                     if (!result.startsWith("WIFI:",true)) {
-                        TextButton({ store(listOf(result) + saved); tell("Saved on device") },enabled = result !in saved) {
-                            Text(if (result in saved) "In saved codes" else "Keep in saved codes")
+                        TextButton({ store(listOf(result) + saved); tell("Saved on device") },enabled = result !in saved && (pro || saved.size < 50)) {
+                            Text(if (result in saved) "In saved codes" else if (!pro && saved.size >= 50) "Free limit reached" else "Keep in saved codes")
                         }
                     }
                     OutlinedButton({ result = "" },Modifier.fillMaxWidth()) { Text("Back to creator") }
                 }
                 1 -> {
                     Panel {
+                        Button({
+                            com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(ctx).startScan()
+                                .addOnSuccessListener { code ->
+                                    scanImage = null
+                                    scanned = code.rawValue.orEmpty()
+                                    matches = listOf(scanned)
+                                }.addOnFailureListener { tell("Live scan unavailable. Try a photo.") }
+                        }) { Text("Live scanner") }
                         Text("Scan from a photo",fontWeight = FontWeight.Bold,fontSize = 20.sp)
                         Text("Keep all four corners in view. You can also pick a screenshot.",color = palette.onSurfaceVariant)
                         Button({ try { camera.launch(ctx.imageUri("camera.jpg")) } catch (_: Exception) { tell("Camera unavailable. Choose an image.") } },
@@ -278,7 +303,13 @@ private fun Studio() {
                         OutlinedButton({ gallery.launch("image/*") },Modifier.fillMaxWidth(),enabled = !busy) { Text("Choose image") }
                         Text("Scanned links never open automatically.",style = MaterialTheme.typography.bodySmall)
                     }
+                    if (matches.size > 1) matches.forEachIndexed { index, value ->
+                        TextButton({ scanned = value }) { Text("Code ${index+1} · ${value.take(38)}") }
+                    }
                     if (scanned.isNotEmpty()) {
+                        CompareCode(scanned,saved)
+                        scanImage?.let { Doctor(it,scanned) }
+                        Unlock(scanned,::show)
                         SelectionContainer { Text(scanned) }
                         TextButton({
                             ctx.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("QR",scanned))
@@ -287,7 +318,10 @@ private fun Studio() {
                         Button({ show(scanned) }) { Text("Recreate code") }
                     }
                 }
+                3 -> Toolkit(::show,scanned,saved)
                 else -> {
+                    var filter by remember { mutableStateOf("") }
+                    Field("Search by content, folder or tag",filter) { filter = it }
                     if (saved.isEmpty()) {
                         Panel {
                             Icon(Icons.Default.Favorite,null,tint = palette.primary,modifier = Modifier.size(32.dp))
@@ -295,13 +329,18 @@ private fun Studio() {
                             Text("Generate a code and choose “Keep in saved codes” to find it here.")
                             Button({ show("") }) { Text("Create a code") }
                         }
-                    } else Text("${saved.size} of 50 saved on this device",color = palette.onSurfaceVariant)
+                    } else Text("${saved.size} saved on this device",color = palette.onSurfaceVariant)
                     saved.forEach { item ->
+                        key(item) {
+                        var tags by remember { mutableStateOf(prefs.getString("tag:$item","").orEmpty()) }
+                        if (filter.isBlank() || "$item $tags".contains(filter,true)) {
+                        Field("Folder / #tags",tags) { tags = it; prefs.edit().putString("tag:$item",it).apply() }
                         Surface(shape = RoundedCornerShape(18.dp)) {
                             Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment = Alignment.CenterVertically) {
                                 Text(item,Modifier.weight(1f).clickable { show(item) }.padding(8.dp),maxLines = 3)
                                 IconButton({ show(item) }) { Icon(Icons.Default.KeyboardArrowRight,"Show code") }
-                                IconButton({ store(saved - item) }) { Icon(Icons.Default.Delete,"Delete") }
+                                IconButton({ prefs.edit().remove("tag:$item").apply(); store(saved - item) }) { Icon(Icons.Default.Delete,"Delete") }
+                            } }
                             }
                         }
                     }
@@ -381,3 +420,4 @@ private fun Glyph(kind: String) {
         }
     }
 }
+

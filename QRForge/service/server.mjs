@@ -1,3 +1,4 @@
+import {verify} from './play.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {randomBytes,timingSafeEqual} from 'node:crypto'
 import {createServer} from 'node:http'
@@ -31,10 +32,24 @@ export function route(v,agent,now){
   return ([0,6].includes(date.getUTCDay())&&v.weekend)||
     (date.getUTCHours()<12?v.morning:v.evening)||v[device]||v.url
 }
-export function service(file,secret){
+export async function generate(prompt){
+  const endpoint=new URL(process.env.QR_ART_URL)
+  if(endpoint.protocol!=='https:'||!process.env.QR_ART_KEY||!process.env.QR_ART_MODEL)throw Error()
+  const reply=await fetch(endpoint,{
+    method:'POST',redirect:'error',signal:AbortSignal.timeout(90000),
+    headers:{Authorization:'Bearer '+process.env.QR_ART_KEY,'Content-Type':'application/json'},
+    body:JSON.stringify({model:process.env.QR_ART_MODEL,prompt:'Square decorative background with no lettering or QR codes. '+prompt,n:1,size:'1024x1024'})
+  })
+  if(!reply.ok)throw Error()
+  const data=(await reply.json()).data[0].b64_json
+  if(typeof data!=='string'||!data.length||data.length>8000000)throw Error()
+  return data
+}
+export function service(file,secret,art=generate,budget=Number(process.env.QR_ART_CREDITS||0)){
   if(!secret||secret.length<32)throw Error('Set QR_ADMIN to a random secret of at least 32 characters')
   const db=new DatabaseSync(file)
   db.exec(`PRAGMA foreign_keys=ON;
+    CREATE TABLE IF NOT EXISTS spend (id INTEGER PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS codes(id TEXT PRIMARY KEY,data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS hits(id TEXT REFERENCES codes ON DELETE CASCADE,day TEXT,n INTEGER,PRIMARY KEY(id,day));
     CREATE TABLE IF NOT EXISTS inbox(id TEXT REFERENCES codes ON DELETE CASCADE,created INTEGER,msg TEXT);`)
@@ -59,10 +74,20 @@ export function service(file,secret){
       return Buffer.concat(chunks).toString()
     }
     try{
+      if(req.method==="POST"&&path==="/play/verify"&&process.env.QR_PLAY_ACCOUNT)return json({active:await verify(JSON.parse(await read()))})
       if(path.startsWith('/admin/')){
         const auth=Buffer.from(req.headers.authorization||'')
         const token=Buffer.from('Bearer '+secret)
         if(auth.length!==token.length||!timingSafeEqual(auth,token))return send(401,'Unauthorized')
+        if(req.method==='POST'&&path==='/admin/art'){
+          const prompt=JSON.parse(await read()).prompt
+          if(typeof prompt!=='string'||!prompt.trim()||prompt.length>400)throw Error()
+          if(!Number.isSafeInteger(budget)||db.prepare('SELECT count(*) n FROM spend').get().n>=budget)
+            return send(429,'No credits')
+          const ticket=db.prepare('INSERT INTO spend DEFAULT VALUES').run().lastInsertRowid
+          try{return json({image:await art(prompt)})}
+          catch{db.prepare('DELETE FROM spend WHERE id=?').run(ticket);return send(502,'Artwork unavailable')}
+        }
         if(req.method==='GET'&&path==='/admin/list'){
           return json(db.prepare('SELECT id,data FROM codes').all().map(row=>({
             id:row.id,...JSON.parse(row.data),

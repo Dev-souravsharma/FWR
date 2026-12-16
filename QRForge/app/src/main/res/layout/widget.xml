@@ -1,0 +1,1 @@
+<ImageView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/qrImage" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#ffffff" android:scaleType="fitCenter" android:contentDescription="QRForge code" android:src="@drawable/mark"/>
