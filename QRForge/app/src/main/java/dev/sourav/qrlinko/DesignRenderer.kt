@@ -14,7 +14,10 @@ data class Draft(val content:String,val svg:String,val preview:Bitmap,val readab
 
 fun raster(svg:String,side:Int):Bitmap {
     val bitmap=Bitmap.createBitmap(side,side,Bitmap.Config.ARGB_8888)
-    SVG.getFromString(svg).renderToCanvas(Canvas(bitmap),RectF(0f,0f,side.toFloat(),side.toFloat()))
+    val document=SVG.getFromString(svg)
+    document.setDocumentWidth(side.toFloat())
+    document.setDocumentHeight(side.toFloat())
+    document.renderToCanvas(Canvas(bitmap))
     return bitmap
 }
 
@@ -27,6 +30,11 @@ fun verifies(pic:Bitmap,expected:String):Boolean{
         val src=RGBLuminanceSource(side,side,pixels)
         reader.decode(BinaryBitmap(HybridBinarizer(src))).text==expected
     }.getOrDefault(false)
+}
+
+fun Draft.verifiedExport():Bitmap? {
+    val full=raster(svg,2048)
+    return full.takeIf { verifies(it,content) }
 }
 
 fun draft(content:String,style:Style,logo:String?):Draft{

@@ -34,4 +34,4 @@ Static codes only. No backend, subscriptions or analytics. The scanner reads the
 
 Generate a code or reopen a saved one. The original ink options and rounded dots work as before. Choose **Edit design** to preview extra colors, gradients, patterns, corner shapes and a logo. **Cancel** discards the draft. **Apply** updates the preview used by **Save PNG** and **Share**. **Restore original** brings back the basic controls. SVG export is available inside the editor.
 
-Saved entries still retain only the content. Export the design as PNG or SVG to keep its appearance. The editor checks that the preview and final rendering can be decoded locally before applying or exporting. Check a physical print with another device before distributing it.
+Saved entries still retain only the content. Export the design as PNG or SVG to keep its appearance. Apply commits the current preview immediately. A failed preview scan shows a warning. Save PNG, Share and Save SVG check the full-size image against the original content before exporting. Check a physical print with another device before distributing it.

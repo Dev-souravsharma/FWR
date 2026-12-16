@@ -128,12 +128,19 @@ private fun Studio(editor: Editor) {
         }
     }
     fun export(image: Bitmap, share: Boolean) {
+        val design = editor.applied?.draft
         busy = true
         scope.launch {
             try {
+                val output = if (design == null) image else {
+                    withContext(Dispatchers.Default) { design.verifiedExport() } ?: run {
+                        tell("Couldn’t read this QR. Simplify the style or remove the logo.")
+                        return@launch
+                    }
+                }
                 val name = if (share) "QR Linko-${System.currentTimeMillis()}.png" else "export.png"
                 withContext(Dispatchers.IO) {
-                    ctx.imageFile(name).outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG,100,it)) }
+                    ctx.imageFile(name).outputStream().use { check(output.compress(Bitmap.CompressFormat.PNG,100,it)) }
                 }
                 if (share) {
                     val intent = Intent(Intent.ACTION_SEND).apply {
@@ -264,7 +271,7 @@ private fun Studio(editor: Editor) {
                         }
                     }
                 } else {
-                    val image = editor.applied?.bitmap ?: bitmap
+                    val image = editor.applied?.draft?.preview ?: bitmap
                     if (editor.editing) DesignDialog(editor, result)
                     Panel {
                         Box(Modifier.fillMaxWidth().background(Color.White,RoundedCornerShape(20.dp)),contentAlignment = Alignment.Center) {
@@ -285,6 +292,10 @@ private fun Studio(editor: Editor) {
                                 Switch(rounded,{ rounded = it })
                             }
                         } else {
+                            if (editor.applied?.draft?.readable == false) {
+                                Text("Preview scan failed. Save and Share will check the full-size QR.",
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
                             TextButton({ editor.clear() }) { Text("Restore original") }
                         }
                         OutlinedButton({ editor.begin(inks[ink].toArgb(), rounded) },

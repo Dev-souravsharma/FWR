@@ -83,7 +83,7 @@ private fun color(hex:String)=Color(android.graphics.Color.parseColor("#$hex"))
 }
 
 
-data class AppliedDesign(val style:Style,val logo:String?,val bitmap:android.graphics.Bitmap)
+data class AppliedDesign(val style:Style,val logo:String?,val draft:Draft)
 
 @Composable fun DesignDialog(editor:Editor,content:String){
     val ctx=LocalContext.current
@@ -98,7 +98,7 @@ data class AppliedDesign(val style:Style,val logo:String?,val bitmap:android.gra
         }
     }
     val current=design?.getOrNull()
-    val ready=current?.readable==true && !busy
+    val ready=current!=null && !busy
     fun close(){if(!busy)editor.editing=false}
     fun notify(text:String)=Toast.makeText(ctx,text,Toast.LENGTH_LONG).show()
     val pick=rememberLauncherForActivityResult(GetContent()){uri->
@@ -123,23 +123,19 @@ data class AppliedDesign(val style:Style,val logo:String?,val bitmap:android.gra
     }
 
     val saveSvg=rememberLauncherForActivityResult(CreateDocument("image/svg+xml"),write)
-    fun finish(vector:Boolean){
-        val item=current?:return
-        if(!ready)return
+    fun saveVector(){
+        val item=current ?: return
+        if(busy)return
         busy=true
         scope.launch {
-            try{
-                val large=withContext(Dispatchers.Default){
-                    raster(item.svg,2048).also{check(verifies(it,content))}
-                }
-                if(vector){
+            try {
+                val verified=withContext(Dispatchers.Default){item.verifiedExport()!=null}
+                if(verified){
                     editor.pending=item.svg.toByteArray()
                     saveSvg.launch("QR Linko.svg")
-                }else{
-                    editor.applied=AppliedDesign(style,logo,large)
-                    editor.editing=false
-                }
-            }catch(_:Exception){notify("Unable to export. Try a simpler design.")}
+                }else notify("Couldn’t read this QR. Simplify the style or remove the logo.")
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){notify("Could not save SVG.")}
             finally{busy=false}
         }
     }
@@ -154,7 +150,7 @@ data class AppliedDesign(val style:Style,val logo:String?,val bitmap:android.gra
                     else Text(if(design?.exceptionOrNull() is IllegalArgumentException)
                         design?.exceptionOrNull()?.message.orEmpty() else "Try shorter content for custom styling.")
                 }
-                if(current!=null && !current.readable)Text("This design could not be read. Try simpler shapes or remove the logo.")
+                if(current!=null && !current.readable)Text("Preview scan failed. You can apply the design and check it again at export size.")
                 if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                 Chips(listOf("Styles","Colors","Shapes","Logo"),editor.tab){editor.tab=it}
                 when(editor.tab){
@@ -169,12 +165,22 @@ data class AppliedDesign(val style:Style,val logo:String?,val bitmap:android.gra
                 }
                 Strip{
                     TextButton({editor.undo()},enabled=editor.canUndo){Text("Undo style")}
-                    TextButton({finish(true)},enabled=ready){Text("Save SVG")}
+                    TextButton({saveVector()},enabled=ready){Text("Save SVG")}
                 }
             }
         },
         dismissButton={TextButton({close()},enabled=!busy){Text("Cancel")}},
-        confirmButton={Button({finish(false)},enabled=ready){Text("Apply")}}
+        confirmButton={
+            Button(onClick={
+                // Commit exactly the preview shown, without starting an export job.
+                if(current!=null && !busy){
+                    editor.applied=AppliedDesign(style,logo,current)
+                    editor.editing=false
+                }
+            },enabled=ready){
+                Text(if(design==null) "Rendering…" else "Apply")
+            }
+        }
     )
 }
 @Composable private fun Heading(text:String){
