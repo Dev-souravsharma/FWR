@@ -1,0 +1,26 @@
+# QRForge
+
+Native Kotlin and Jetpack Compose QR utility for Android 8.0 and newer.
+
+## Run in Android Studio
+
+1. Extract the archive. Open the QRForge folder containing settings.gradle.kts.
+2. Use Android Studio Otter 2 Feature Drop or newer with the bundled JDK 21 or JDK 17. Install Android SDK Platform 36 and Build Tools 35.0.0 in SDK Manager.
+3. Allow Gradle sync to finish. The first sync requires internet access to Google Maven, Maven Central, and Gradle.
+4. Select the app configuration and an API 26+ device or emulator. Press Run. A physical device with a camera app is recommended for photo tests.
+
+On macOS or Linux run `chmod +x gradlew` if extraction lost executable permissions. Run `./gradlew testDebugUnitTest assembleDebug` or on Windows `gradlew.bat testDebugUnitTest assembleDebug`. The debug APK is generated in app/build/outputs/apk/debug.
+
+## Device checks
+
+- Create a Website code for example.com. Switch ink and rounded dots, export with Save PNG, then select it in Scan → Choose image. Expect https://example.com.
+- Select Share and open the PNG on a second device. Use Scan → Take a photo and confirm the same URL. Scanning uses the system camera and a bundled ML Kit model, with no live camera overlay.
+- Keep a code, restart, reopen it from Saved and delete it. Saved stores content only, with a limit of 50 entries. Wi-Fi payloads are excluded. Entries use private preferences without additional encryption. Shared images may remain in the app cache. Treat exported QR images like their original contents.
+- Verify payment recipients independently. UPI codes encode a payment request and do not verify accounts or process transactions.
+- Try a blank field, a malformed website and an out-of-range latitude. Try airplane mode after installation.
+
+## Source guide
+
+Payload.kt formats and validates input. Engine.kt uses QRose 1.3.1 matrix encoding, Android Canvas and ML Kit. MainActivity.kt manages Compose screens, document export and sharing. PayloadTest.kt contains the JVM tests.
+
+Static codes only. No backend, subscriptions or analytics. The scanner reads the first QR with a text result. For best results use a clear image of a single code.
