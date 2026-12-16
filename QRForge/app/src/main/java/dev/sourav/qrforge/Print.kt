@@ -116,9 +116,14 @@ fun svg(text:String,ink:Int,out:OutputStream){
             runCatching{withContext(Dispatchers.IO){
                 ctx.contentResolver.openInputStream(uri)!!.bufferedReader().use { reader ->
                     val buf=CharArray(65537)
-                    val n=reader.read(buf)
+                    var n=0
+                    while(n<buf.size){
+                        val read=reader.read(buf,n,buf.size-n)
+                        if(read<=0)break
+                        n+=read
+                    }
                     require(n in 1..65536)
-                    String(buf,0,n)
+                    String(buf,0,n).removePrefix("\uFEFF")
                 }
             }}.onSuccess{input=it}.onFailure{Toast.makeText(ctx,"Choose a small CSV",Toast.LENGTH_SHORT).show()}
         }

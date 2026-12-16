@@ -74,25 +74,15 @@ private fun Studio(intent: Intent) {
     var result by rememberSaveable { mutableStateOf("") }
     var matches by remember { mutableStateOf(emptyList<String>()) }
     var scanImage by remember { mutableStateOf<Bitmap?>(null) }
-    var scanned by rememberSaveable { mutableStateOf("") }
-    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var scanned by remember { mutableStateOf("") }
+    
     var busy by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
     fun show(value: String) {
         keyboard?.hide()
-        bitmap = null
         result = value
         page = 0
         scope.launch { scroll.scrollTo(0) }
-    }
-    LaunchedEffect(result,ink,rounded) {
-        bitmap = null
-        if (result.isNotEmpty()) {
-            try {
-                bitmap = withContext(Dispatchers.Default) { render(result,inks[ink].toArgb(),rounded) }
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { result = ""; tell("Could not encode this content. Try a shorter value.") }
-        }
     }
     fun read(uri: Uri, photo: Boolean = false) {
         busy = true
@@ -114,7 +104,7 @@ private fun Studio(intent: Intent) {
     }
     LaunchedEffect(intent) {
         if (intent.action == Intent.ACTION_SEND) {
-            val uri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            val uri = androidx.core.content.IntentCompat.getParcelableExtra(intent,Intent.EXTRA_STREAM,Uri::class.java)
             if (uri?.scheme == "content" && uri.authority != ctx.packageName + ".files") {
                 page = 1
                 read(uri)
@@ -255,12 +245,7 @@ private fun Studio(intent: Intent) {
                         }
                     }
                 } else {
-                    val image = bitmap
                     Panel {
-                        Box(Modifier.fillMaxWidth().background(Color.White,RoundedCornerShape(20.dp)),contentAlignment = Alignment.Center) {
-                            if (image == null) CircularProgressIndicator()
-                            else Image(image.asImageBitmap(),"Generated QR code",Modifier.size(280.dp).clip(RoundedCornerShape(18.dp)))
-                        }
                         Text("Ink color",fontWeight = FontWeight.Bold)
                         Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween) {
                             inks.forEachIndexed { i, color ->
@@ -274,11 +259,7 @@ private fun Studio(intent: Intent) {
                             Switch(rounded,{ rounded = it })
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button({ image?.let { export(it,false) } },Modifier.weight(1f),enabled = image != null && !busy) { Text("Save PNG") }
-                        OutlinedButton({ image?.let { export(it,true) } },Modifier.weight(1f),enabled = image != null && !busy) { Text("Share") }
-                    }
-                    Designer(result,inks[ink].toArgb(),rounded,::export)
+                    Designer(result,inks[ink].toArgb(),rounded,busy,::export)
                     if (!result.startsWith("WIFI:",true)) {
                         TextButton({ store(listOf(result) + saved); tell("Saved on device") },enabled = result !in saved && (pro || saved.size < 50)) {
                             Text(if (result in saved) "In saved codes" else if (!pro && saved.size >= 50) "Free limit reached" else "Keep in saved codes")

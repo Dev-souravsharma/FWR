@@ -5,6 +5,12 @@ import java.io.ByteArrayOutputStream
 import javax.xml.parsers.DocumentBuilderFactory
 
 class StudioTest {
+    @Test fun cardEscapesFields(){
+        val value=businessCard("A","123456","a@b.com","Team\nTEL:12345","Dev","example.org")
+        assertTrue(value.contains("ORG:Team TEL:12345"))
+        assertTrue(value.contains("URL:https://example.org"))
+        assertEquals(1,value.lines().count{it.startsWith("TEL:")})
+    }
     @Test fun transferShuffled(){
         val bytes=ByteArray(8192){it.toByte()}
         val frames=packets(bytes)

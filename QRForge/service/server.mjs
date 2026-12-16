@@ -54,6 +54,17 @@ export function service(file,secret,art=generate,budget=Number(process.env.QR_AR
     CREATE TABLE IF NOT EXISTS hits(id TEXT REFERENCES codes ON DELETE CASCADE,day TEXT,n INTEGER,PRIMARY KEY(id,day));
     CREATE TABLE IF NOT EXISTS inbox(id TEXT REFERENCES codes ON DELETE CASCADE,created INTEGER,msg TEXT);`)
   const limits=new Map()
+  const notices=new Map()
+  const webhook=process.env.QR_LOST_WEBHOOK
+  function notify(id,event){
+    if(!webhook||!webhook.startsWith('https://'))return
+    const k=id+event
+    if(Date.now()-(notices.get(k)||0)<60000)return
+    notices.set(k,Date.now())
+    fetch(webhook,{method:'POST',redirect:'error',signal:AbortSignal.timeout(5000),
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({id,event,at:new Date().toISOString()})}).catch(()=>{})
+  }
   return createServer(async(req,res)=>{
     const path=req.url.split('?')[0]
     const id=path.split('/')[2]
@@ -124,6 +135,7 @@ export function service(file,secret,art=generate,budget=Number(process.env.QR_AR
         const msg=new URLSearchParams(await read()).get('message')?.trim()
         if(!msg||msg.length>500)throw Error()
         db.prepare('INSERT INTO inbox VALUES(?,?,?)').run(id,now,msg)
+        if(v.kind==='Lost')notify(id,'message')
         return html('<h1>Received</h1>Thank you.')
       }
       if(req.method!=='GET')return send(405,'Method unavailable')
@@ -133,6 +145,7 @@ export function service(file,secret,art=generate,budget=Number(process.env.QR_AR
         if(!target)return send(410,'This code has expired')
         res.writeHead(302,{Location:target});return res.end()
       }
+      if(v.kind==='Lost')notify(id,'open')
       const header='<h1>'+esc(v.title)+'</h1>'
       if(v.kind==='Capsule'&&now<Date.parse(v.release)){
         res.setHeader('Refresh','60')

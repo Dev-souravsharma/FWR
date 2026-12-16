@@ -61,3 +61,17 @@ fun payload(type: String, first: String, second: String = "", third: String = ""
         else -> first
     }
 }
+
+
+fun businessCard(name:String,phone:String,email:String,company:String,role:String,site:String):String{
+    fun escapeField(raw:String)=raw.trim().replace("\\","\\\\").replace(",","\\,").replace(";","\\;")
+        .replace(Regex("[\\r\\n]+")," ")
+    return buildString{
+        append(payload("Contact",name,phone).removeSuffix("END:VCARD"))
+        if(email.isNotBlank())append("EMAIL:"+payload("Email",email).removePrefix("mailto:")+"\r\n")
+        if(company.isNotBlank())append("ORG:"+escapeField(company)+"\r\n")
+        if(role.isNotBlank())append("TITLE:"+escapeField(role)+"\r\n")
+        if(site.isNotBlank())append("URL:"+payload("Website",site)+"\r\n")
+        append("END:VCARD")
+    }
+}

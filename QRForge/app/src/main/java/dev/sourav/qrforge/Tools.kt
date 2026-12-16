@@ -146,7 +146,7 @@ class Receiver{
 }
 
 @Composable fun Toolkit(show:(String)->Unit,scan:String,saved:List<String>){
-    val options=listOf("Business posters","Sticker sheets","Encrypted QR","Vault","Transfer","Compare","Widget","Online tools","Plans")
+    val options=listOf("Business posters","Sticker sheets","Encrypted QR","Vault","Transfer","Compare","Widget","Online tools","Plans","Business card")
     var selected by remember{mutableStateOf("")}
     if(selected.isEmpty()) options.forEach{ title ->
         OutlinedButton({selected=title},Modifier.fillMaxWidth()){Text(title)}
@@ -171,7 +171,20 @@ class Receiver{
             }
             options[6]->WidgetSetup(saved)
             options[7]->Online(show)
+            options[9]->CardBuilder(show)
             else->Plans()
         }
     }
+}
+
+@Composable private fun CardBuilder(show:(String)->Unit){
+    val values=remember{mutableStateListOf("","","","","","")}
+    listOf("Full name","Phone","Email","Company","Job title","Website").forEachIndexed{ index,title ->
+        Field(title,values[index]){values[index]=it.take(100)}
+    }
+    val card=runCatching{businessCard(values[0],values[1],values[2],values[3],values[4],values[5])}
+    card.onSuccess{content ->
+        Button({show(content)}){Text("Create contact QR")}
+        Output("contact.vcf","text/vcard","Export vCard"){it.write(content.toByteArray())}
+    }.onFailure{Text(it.message?:"Check contact details")}
 }

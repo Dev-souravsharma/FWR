@@ -71,7 +71,7 @@ fun Context.loadPhoto(uri:Uri):Bitmap {
     OutlinedButton({pick.launch("image/*")}) { Text("Add logo") }
 }
 
-@Composable fun Designer(value:String,ink:Int,round:Boolean,export:(Bitmap,Boolean)->Unit) {
+@Composable fun Designer(value:String,ink:Int,round:Boolean,busy:Boolean,export:(Bitmap,Boolean)->Unit) {
     var past by remember(value){ mutableStateOf(listOf(Design())) }
     var future by remember(value){ mutableStateOf(emptyList<Design>()) }
     val d=past.last()
@@ -96,16 +96,20 @@ fun Context.loadPhoto(uri:Uri):Bitmap {
         TextButton({ applyStyle(Design(false,false,true,"PAY HERE")) }){Text("Counter")}
     }
     val content=value
-    val image by produceState<Bitmap?>(null,d,value,ink,round) {
+    var failure by remember(value,d,ink,round){mutableStateOf(false)}
+    val image by key(value,d,ink,round){produceState<Bitmap?>(null) {
         this.value=null
-        this.value=withContext(Dispatchers.Default){ runCatching { render(content,ink,round,d,1024) }.getOrNull() }
-    }
+        this.value=withContext(Dispatchers.Default){ runCatching { render(content,ink,round,d,1440) }.getOrNull() }
+        failure=this.value==null
+    }}
+    if(failure)Text("Unable to generate. Try shorter content.")
+    else if(image==null)LinearProgressIndicator(Modifier.fillMaxWidth())
     image?.let { pic ->
         Image(pic.asImageBitmap(),"Styled preview",Modifier.fillMaxWidth().height(268.dp))
         Text("Check the styled code on another phone before printing.")
         Strip {
-            Button({export(pic,false)}){Text("Styled PNG")}
-            OutlinedButton({export(pic,true)}){Text("Share design")}
+            Button({export(pic,false)},enabled=!busy){Text("Save PNG")}
+            OutlinedButton({export(pic,true)},enabled=!busy){Text("Share")}
             if(LocalStore.current.pro){
             Output("studio.png","image/png","4K PNG"){ out ->
                 val source=render(value,ink,round,d,2048)
@@ -169,7 +173,7 @@ fun Context.loadPhoto(uri:Uri):Bitmap {
 @Composable fun CompareCode(scan:String,saved:List<String>){
     var baseline by remember {mutableStateOf("")}
     Field("Original content to compare",baseline){baseline=it}
-    Strip { saved.take(50).forEach { item -> OutlinedButton({baseline=item}){Text(item.take(28))} } }
+    Strip { saved.forEach { item -> OutlinedButton({baseline=item}){Text(item.take(28))} } }
     if(baseline.isNotBlank()){
         Text(if(scan==baseline)"Exact match" else "Content changed",style=MaterialTheme.typography.titleMedium)
         if(baseline.startsWith("upi:",true)){
