@@ -72,6 +72,7 @@ private fun Studio(editor: Editor) {
     var rounded by rememberSaveable { mutableStateOf(false) }
     var result by rememberSaveable { mutableStateOf("") }
     var scanned by rememberSaveable { mutableStateOf("") }
+    var viewingScan by rememberSaveable { mutableStateOf(false) }
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
@@ -94,14 +95,17 @@ private fun Studio(editor: Editor) {
     }
     fun read(uri: Uri, photo: Boolean = false) {
         busy = true
-        scanned = ""
         scope.launch {
             try {
                 val image = withContext(Dispatchers.IO) { InputImage.fromFilePath(ctx,uri) }
                 decode(image) {
                     busy = false
-                    scanned = it.orEmpty()
-                    if (scanned.isEmpty()) tell("No QR found. Try a closer, sharper photo.")
+                    if (it.isNullOrEmpty()) {
+                        tell("No QR found. Try a closer, sharper photo.")
+                    } else {
+                        scanned = it
+                        viewingScan = page == 1
+                    }
                 }
             } catch (_: Exception) { busy = false; tell("Unable to read image.") }
             finally { if (photo) ctx.imageFile("camera.jpg").delete() }
@@ -142,6 +146,26 @@ private fun Studio(editor: Editor) {
             } catch (_: Exception) { tell("Could not export this image.") }
             finally { busy = false }
         }
+    }
+    if (page == 1 && viewingScan && scanned.isNotEmpty()) {
+        ScanResultScreen(
+            content = scanned,
+            onBack = { viewingScan = false },
+            onClear = {
+                scanned = ""
+                viewingScan = false
+            },
+            onCopy = {
+                ctx.getSystemService(android.content.ClipboardManager::class.java)
+                    .setPrimaryClip(ClipData.newPlainText("QR", scanned))
+                tell("Copied")
+            },
+            onRecreate = {
+                viewingScan = false
+                show(scanned)
+            }
+        )
+        return
     }
     BackHandler(page != 0 || result.isNotEmpty()) {
         if (page != 0) page = 0 else { editor.clear(); result = "" }
@@ -289,12 +313,9 @@ private fun Studio(editor: Editor) {
                         Text("Scanned links never open automatically.",style = MaterialTheme.typography.bodySmall)
                     }
                     if (scanned.isNotEmpty()) {
-                        SelectionContainer { Text(scanned) }
-                        TextButton({
-                            ctx.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("QR",scanned))
-                            tell("Copied")
-                        }) { Text("Copy contents") }
-                        Button({ show(scanned) }) { Text("Recreate code") }
+                        OutlinedButton({ viewingScan = true }, Modifier.fillMaxWidth(), enabled = !busy) {
+                            Text("View last scan")
+                        }
                     }
                 }
                 else -> {
@@ -316,6 +337,43 @@ private fun Studio(editor: Editor) {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScanResultScreen(
+    content: String,
+    onBack: () -> Unit,
+    onClear: () -> Unit,
+    onCopy: () -> Unit,
+    onRecreate: () -> Unit
+) {
+    BackHandler(onBack = onBack)
+    val palette = MaterialTheme.colorScheme
+    Scaffold { padding ->
+        Column(Modifier.padding(padding).fillMaxSize().padding(horizontal = 20.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onBack) { Text("Back") }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onClear) { Text("Clear", color = palette.error) }
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Banner("Scan result", "QR CODE")
+                Panel {
+                    Text("Scanned content", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    SelectionContainer { Text(content, Modifier.fillMaxWidth()) }
+                }
+                Text("Scanned links never open automatically.", color = palette.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(4.dp))
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onCopy, Modifier.weight(1f)) { Text("Copy contents") }
+                Button(onRecreate, Modifier.weight(1f)) { Text("Recreate code") }
             }
         }
     }
@@ -391,4 +449,3 @@ private fun Glyph(kind: String) {
         }
     }
 }
-
