@@ -1,0 +1,86 @@
+name: QR Linko APK and AAB
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['release/1.0.0']
+    paths: ['QRForge/**', '.github/workflows/qr-linko.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    if: github.ref == 'refs/heads/release/1.0.0' || github.ref == 'refs/heads/Dashboard'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: QRForge
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name == 'Dashboard' && 'release/1.0.0' || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.4.1'
+          cache-disabled: true
+      - name: Install Android SDK components
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "build-tools;37.0.0" "build-tools;36.0.0"
+      - name: Test and build release APK and bundle
+        run: |
+          git rev-parse HEAD
+          gradle --no-daemon :app:testReleaseUnitTest :app:assembleRelease :app:bundleRelease
+          test -s app/build/outputs/apk/release/app-release-unsigned.apk
+          test -s app/build/outputs/bundle/release/app-release.aab
+      - name: Sign, verify and encrypt paid builds
+        id: package
+        env:
+          STORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          PASSPHRASE: ${{ secrets.ARTIFACT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$STORE$STORE_PASSWORD$KEY_ALIAS$KEY_PASSWORD$PASSPHRASE" ]]; then
+            echo "::warning::Build only. Set signing and encryption secrets to enable downloads."
+            echo "Built unsigned APK and AAB. No artifacts uploaded because secrets are unset." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          for var in STORE STORE_PASSWORD KEY_ALIAS KEY_PASSWORD PASSPHRASE; do
+            [[ -n "${!var}" ]] || { echo "::error::Incomplete signing or encryption configuration"; exit 1; }
+          done
+          umask 077
+          temp=$(mktemp -d)
+          trap 'rm -rf "$temp"' EXIT
+          printf '%s' "$STORE" | base64 --decode > "$temp/upload.jks"
+          unset STORE
+          signer="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          "$signer" sign --ks "$temp/upload.jks" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --out "$temp/QR-Linko.apk" app/build/outputs/apk/release/app-release-unsigned.apk
+          "$signer" verify "$temp/QR-Linko.apk"
+          jarsigner -keystore "$temp/upload.jks" -storepass:env STORE_PASSWORD -keypass:env KEY_PASSWORD \
+            -signedjar "$temp/QR-Linko.aab" app/build/outputs/bundle/release/app-release.aab "$KEY_ALIAS"
+          unset STORE_PASSWORD KEY_PASSWORD KEY_ALIAS
+          jarsigner -J-Duser.language=en -verify "$temp/QR-Linko.aab" > "$temp/verify"
+          grep -q 'jar verified' "$temp/verify"
+          tar -C "$temp" -cf - QR-Linko.apk QR-Linko.aab | \
+            gpg --batch --pinentry-mode loopback --passphrase-fd 3 3<<<"$PASSPHRASE" \
+              --symmetric --cipher-algo AES256 --output QR-Linko.tar.gpg
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.package.outputs.ready == 'true'
+        with:
+          name: QR-Linko-${{ github.run_id }}-${{ github.run_attempt }}
+          path: QRForge/QR-Linko.tar.gpg
+          if-no-files-found: error
+          retention-days: 7
