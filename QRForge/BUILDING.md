@@ -1,6 +1,6 @@
 # QR Linko Android builds
 
-[Run QR Linko APK and AAB](https://github.com/Dev-souravsharma/FWR/actions/workflows/qr-linko.yml) from Dashboard or release/1.0.0. Dashboard builds the current release/1.0.0 branch. Pushes that change QRForge or this workflow on release/1.0.0 build that commit automatically. Keep the two workflow copies in sync. Update the branch filters and checkout ref for a new release branch.
+[Run QR Linko APK and AAB](https://github.com/Dev-souravsharma/FWR/actions/workflows/qr-linko.yml) and select `production` for a manual production build. Every push to `production` builds the exact pushed commit, regardless of which files changed. The existing Dashboard manual run still targets release/1.0.0. Release branch automation remains separate.
 
 CI uses JDK 21, Gradle 9.4.1 (independent of the project wrapper), SDK 37 and the app's existing version code. Increment versionCode in QRForge/app/build.gradle.kts before each new Play upload. CI runs release unit tests and creates both release formats. It never submits a release to Google Play.
 
