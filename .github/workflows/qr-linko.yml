@@ -33,7 +33,24 @@ jobs:
           cache-disabled: true
       - name: Install Android SDK components
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "build-tools;37.0.0" "build-tools;36.0.0"
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          packages=$("$sdk" --list | awk '{print $1}')
+          platform=""
+          for id in "platforms;android-37.0" "platforms;android-37"; do
+            if grep -Fxq "$id" <<< "$packages"; then
+              platform="$id"
+              break
+            fi
+          done
+          if [[ -z "$platform" ]]; then
+            echo "::error::Android SDK Platform 37.0 is unavailable. Check the SDK catalog below."
+            grep '^platforms;' <<< "$packages" || true
+            exit 1
+          fi
+          echo "Installing $platform and Build Tools 36.0.0"
+          "$sdk" "$platform" "build-tools;36.0.0"
+          test -f "$ANDROID_HOME/platforms/${platform#*;}/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
       - name: Test and build release APK and bundle
         run: |
           git rev-parse HEAD
@@ -63,7 +80,7 @@ jobs:
           trap 'rm -rf "$temp"' EXIT
           printf '%s' "$STORE" | base64 --decode > "$temp/upload.jks"
           unset STORE
-          signer="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           "$signer" sign --ks "$temp/upload.jks" --ks-key-alias "$KEY_ALIAS" \
             --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD \
             --out "$temp/QR-Linko.apk" app/build/outputs/apk/release/app-release-unsigned.apk
