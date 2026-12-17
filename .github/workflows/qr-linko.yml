@@ -3,15 +3,14 @@ name: QR Linko APK and AAB
 on:
   workflow_dispatch:
   push:
-    branches: ['release/1.0.0']
-    paths: ['QRForge/**', '.github/workflows/qr-linko.yml']
+    branches: ['production']
 
 permissions:
   contents: read
 
 jobs:
   android:
-    if: github.ref == 'refs/heads/release/1.0.0' || github.ref == 'refs/heads/Dashboard'
+    if: github.ref == 'refs/heads/production' && github.event.deleted != true
     runs-on: ubuntu-latest
     timeout-minutes: 40
     defaults:
@@ -21,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref_name == 'Dashboard' && 'release/1.0.0' || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
