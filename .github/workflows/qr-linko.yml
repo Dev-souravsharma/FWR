@@ -54,7 +54,7 @@ jobs:
       - name: Test and build release APK and bundle
         run: |
           git rev-parse HEAD
-          gradle --no-daemon :app:testReleaseUnitTest :app:assembleRelease :app:bundleRelease
+          gradle --no-daemon :app:testDebugUnitTest :app:assembleRelease :app:bundleRelease
           test -s app/build/outputs/apk/release/app-release-unsigned.apk
           test -s app/build/outputs/bundle/release/app-release.aab
       - name: Sign, verify and encrypt paid builds
