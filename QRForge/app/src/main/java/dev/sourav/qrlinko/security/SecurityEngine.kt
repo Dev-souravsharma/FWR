@@ -7,7 +7,7 @@ enum class Action { BROWSER, PAYMENT, WIFI_SETTINGS }
 /** Weights set warning thresholds, never a likelihood. Facts describe observable properties. */
 enum class Finding(val weight: Int, val heuristic: Boolean = false) {
     INVALID(6), UNSUPPORTED(6), CREDENTIALS(6), BLOCKED(6), LISTED(6),
-    HTTP(2), IP(2), INTERNATIONAL(0), SHORT(2), OPEN_NETWORK(3),
+    HTTP(2), IP(2), INTERNATIONAL(0), SHORT(2), OPEN_NETWORK(3), WEAK_NETWORK(3),
     LONG(1,true), DEEP(2,true), ENCODED(2,true), REDIRECT(2,true),
     KEYWORDS(2,true), IMITATION(6,true), DOWNLOAD(4,true), AMBIGUOUS(2)
 }
