@@ -12,6 +12,7 @@ internal fun String.under(domain: String) = this == domain || endsWith(".$domain
 /** Only accept a host, never silently discard a path, port or credentials from a rule. */
 fun normalizeDomain(input: String): String? {
     val name = input.trim().removeSuffix(".")
+    if (name.endsWith('.')) return null
     val canonical = runCatching { IDN.toASCII(name, IDN.USE_STD3_ASCII_RULES).lowercase() }.getOrNull()
         ?: return null
     val url = "https://$canonical/".toHttpUrlOrNull() ?: return null

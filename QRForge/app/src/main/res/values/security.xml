@@ -72,7 +72,6 @@
     <string name="sec_failed">Unable to load local protection settings. Opening disabled.</string>
     <string name="sec_unknown_text">No recognized website, payment or network to check.</string>
     <string name="sec_filter">Filter by risk</string>
-    <string name="sec_review">Check the destination and warnings again before continuing.</string>
     <string name="sec_changed">Settings changed. Reopen the assessment.</string>
     <string name="sec_inspect">Check redirects and TLS online</string>
     <string name="sec_privacy">Send this link, including its query, to the destination? This contacts up to five HTTPS sites and reveals your network address to each. Even a header request can trigger an action or use a one-time link. Do not check private links.</string>

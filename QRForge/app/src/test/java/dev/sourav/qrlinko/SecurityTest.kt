@@ -94,6 +94,9 @@ class SecurityTest {
     }
 
     @Test fun shareContract() {
+        val manifest = java.io.File("src/main/AndroidManifest.xml").readText()
+        assertTrue(manifest.contains("android.intent.action.SEND"))
+        assertTrue(manifest.contains("android:mimeType=\"text/plain\""))
         val action = "android.intent.action.SEND"
         val url = "https://example.org"
         assertEquals(url,sharedLink(action,"text/plain","See $url"))

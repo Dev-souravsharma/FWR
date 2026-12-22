@@ -92,6 +92,9 @@ private fun ConfirmAction(action: Action, result: Assessment, raw: String, store
                 Text(stringResource(result.risk.label()))
                 result.domain?.let { Text(it.host) }
                 result.payment["pa"]?.let { Text(it) }
+                if (action == Action.PAYMENT) {
+                    Text(result.payment["am"]?.let { it + " INR" } ?: stringResource(R.string.sec_no_amount))
+                }
                 Text(stringResource(when (action) {
                     Action.BROWSER -> R.string.sec_browser_notice
                     Action.PAYMENT -> R.string.sec_upi

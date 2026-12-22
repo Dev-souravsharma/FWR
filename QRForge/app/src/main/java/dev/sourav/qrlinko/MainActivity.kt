@@ -174,8 +174,12 @@ private fun Studio(editor: Editor, session: ScanSession) {
                 viewingScan = false
             },
             onCopy = {
-                ctx.getSystemService(android.content.ClipboardManager::class.java)
-                    .setPrimaryClip(ClipData.newPlainText("QR", scanned))
+                val clip = ClipData.newPlainText("QR", scanned)
+                clip.description.extras = android.os.PersistableBundle().apply {
+                    // Suppress sensitive clipboard previews on supported Android versions.
+                    putBoolean("android.content.extra.IS_SENSITIVE", true)
+                }
+                ctx.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
                 tell("Copied")
             },
             onRecreate = {

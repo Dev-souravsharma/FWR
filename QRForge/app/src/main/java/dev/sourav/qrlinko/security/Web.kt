@@ -21,7 +21,8 @@ internal fun web(value: String, rules: Rules): Assessment {
         }) return invalid
     if (!ip && host.substringAfterLast('.').matches(Regex("""(?:0x[0-9a-f]+|\d+)"""))) return invalid
 
-    val domain = Domain(host, url.topPrivateDomain()?.removeSuffix("."),url.scheme,host in rules.trusted)
+    val canonical = url.newBuilder().host(host).build()
+    val domain = Domain(host, canonical.topPrivateDomain(),url.scheme,host in rules.trusted)
     val decoded = url.pathSegments.joinToString("/") + "?" + url.query.orEmpty() + "#" + url.fragment.orEmpty()
     val findings = buildSet {
         if (authority.contains('@')) add(CREDENTIALS)
@@ -44,5 +45,5 @@ internal fun web(value: String, rules: Rules): Assessment {
     }
     val allowed = findings.none { it in setOf(CREDENTIALS,BLOCKED,LISTED) }
     return Assessment(Kind.WEB, findings, Action.BROWSER.takeIf { allowed },
-        url.newBuilder().host(host).build().toString().takeIf { allowed },domain)
+        canonical.toString().takeIf { allowed },domain)
 }
