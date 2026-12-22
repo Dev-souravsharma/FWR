@@ -7,5 +7,5 @@ Production edba6c8 contains a legacy Java project and the shipping QRForge Compo
 - [x] Validate UPI and Wi-Fi, require confirmation
 - [x] Evaluate network safety and disable unverifiable checks
 - [x] Add local preferences, minimal history and share entry
-- [ ] Integrate reports and controls under Scan
+- [x] Integrate reports and controls under Scan
 - [ ] Test, document and verify
