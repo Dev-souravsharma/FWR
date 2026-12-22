@@ -9,3 +9,25 @@ Production edba6c8 contains a legacy Java project and the shipping QRForge Compo
 - [x] Add local preferences, minimal history and share entry
 - [x] Integrate reports and controls under Scan
 - [ ] Test, document and verify
+
+## Reading guide
+
+- [Feature walkthrough](FeatureGuide.md)
+- [Architecture and privacy](Architecture.md)
+- [Risk rules and threat data](RiskAssessment.md)
+- [Network consent and limits](NetworkSecurity.md)
+- [Testing instructions](TestingGuide.md)
+- [Coverage and limitations](KnownLimitations.md)
+
+## Feature checklist
+
+| Features | Status |
+| --- | --- |
+| 1–5 URL, impersonation, transport, domain and scheme checks | Offline |
+| 6–9 Shorteners, redirect chain, TLS and downloads | Offline indicators plus opt-in HTTPS HEAD where eligible |
+| 10–11 Payment details and confirmation | Conservative UPI subset |
+| 12–13 Central engine and weighted explanations | Offline |
+| 14 Threat repository | Loader ready, no feed bundled |
+| 15 Wi-Fi | Preview and confirmation to open system settings |
+| 16–18 Blocklist, familiar hosts and history | Private device preferences |
+| 19–21 Manual, share and opening | Scan tab, text/plain and explicit confirmation |

@@ -1,0 +1,10 @@
+# Using protection
+
+* Open Scan and take a photo, choose an image or enter a link. Use the system paste menu if desired. From another app share a single link as plain text to QR Linko. An assessment appears without opening the destination.
+* Read the host first. Subdomains on the left can contain arbitrary names. For example, paypal.com.example.org belongs under example.org. The full scanned content appears separately for ordinary links. Shortener warnings explain why that host may be an intermediary.
+* For eligible HTTPS links, choose the online check, review the disclosure and confirm only if willing to contact those sites. Read the chain from top to bottom. A change of domain, executable file, unexpected download header or certificate failure merits caution. Back out of unexpected requests.
+* Opening has a separate confirmation. Unsupported schemes, embedded credentials, invalid requests and blocked destinations have no opening action. Copy and Recreate still transfer the original input. Treat the clipboard and exported QR images as sensitive.
+* UPI displays the ID, claimed name, amount or absence of a fixed amount, currency and supplied reference or note. Confirm against an independent source. Choosing a payment app passes the request to Android. Review all details again there. No payment is made by QR Linko. No installed handler results in a message.
+* Wi-Fi shows the SSID and claimed encryption. Open networks and WEP produce warnings. Confirm to open the Android Wi-Fi settings and choose the network yourself. No password is sent. QR Linko does not join networks or request location access.
+* Open Domain settings under Scan. Enter a hostname without protocol or path. Add or remove an entry under either list. Blocking example.org includes a.example.org and excludes notexample.org. Familiar example.org labels that exact host only.
+* Open Security history under Scan, filter by risk and remove entries individually or confirm deletion of all history. Back returns from a report. Clear forgets the current scan separately.
