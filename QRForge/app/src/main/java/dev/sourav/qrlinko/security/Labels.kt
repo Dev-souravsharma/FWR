@@ -18,7 +18,7 @@ internal fun Kind.label() = when (this) {
 
 internal fun Action.label() = when (this) {
     Action.BROWSER -> R.string.sec_browser
-    Action.PAYMENT -> R.string.sec_payment
+    Action.PAYMENT -> R.string.sec_choose_payment
     Action.WIFI_SETTINGS -> R.string.sec_wifi_settings
 }
 
@@ -44,3 +44,12 @@ internal fun Finding.label() = when (this) {
     Finding.AMBIGUOUS -> R.string.sec_ambiguous
 }
 
+internal fun Outcome.label() = when (this) {
+    Outcome.COMPLETE -> R.string.sec_complete
+    Outcome.DOWNGRADE -> R.string.sec_downgrade
+    Outcome.TLS_ERROR -> R.string.sec_tls_error
+    Outcome.UNKNOWN -> R.string.sec_incomplete
+    Outcome.REFUSED -> R.string.sec_refused
+    Outcome.LOOP -> R.string.sec_loop
+    Outcome.LIMIT -> R.string.sec_limit
+}

@@ -58,7 +58,7 @@ private fun DomainList(block: Boolean, domains: Set<String>, change: (String,Boo
     var error by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     OutlinedTextField(input,{ input = it.take(254); error = false },Modifier.fillMaxWidth(),
-        label = { Text(stringResource(if (block) R.string.sec_blocked else R.string.sec_trusted)) },
+        label = { Text(stringResource(if (block) R.string.sec_blocked_list else R.string.sec_trusted)) },
         singleLine = true,isError = error)
     if (error) Text(stringResource(R.string.sec_invalid_host))
     Button({

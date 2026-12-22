@@ -47,8 +47,8 @@ fun SecurityReport(raw: String, store: SecurityStore, record: Boolean, recorded:
                     if (domain.familiar) Text(stringResource(R.string.sec_familiar))
                 }
                 if (result.payment.isNotEmpty()) PaymentPreview(result.payment)
-                result.network?.let { Text(stringResource(R.string.sec_wifi,it.first,it.second)) }
-                if (result.kind == Kind.OTHER) Text(stringResource(R.string.sec_unknown))
+                result.network?.let { Text(stringResource(R.string.sec_network_info,it.first,it.second)) }
+                if (result.kind == Kind.OTHER) Text(stringResource(R.string.sec_unknown_text))
                 result.findings.forEach {
                     HorizontalDivider()
                     Text(stringResource(if (it.heuristic) R.string.sec_signal else R.string.sec_facts),
@@ -56,7 +56,10 @@ fun SecurityReport(raw: String, store: SecurityStore, record: Boolean, recorded:
                     Text(stringResource(it.label()))
                 }
                 Text(stringResource(R.string.sec_notice),style = MaterialTheme.typography.bodySmall)
-                result.action?.let { ConfirmAction(it,result,raw,store) }
+                result.action?.let { action ->
+                    if (action == Action.BROWSER) OnlinePreview(result,store) { ConfirmAction(action,result,raw,store) }
+                    else ConfirmAction(action,result,raw,store)
+                }
             }
         }
     }
@@ -90,7 +93,7 @@ private fun ConfirmAction(action: Action, result: Assessment, raw: String, store
                 result.domain?.let { Text(it.host) }
                 result.payment["pa"]?.let { Text(it) }
                 Text(stringResource(when (action) {
-                    Action.BROWSER -> R.string.sec_browser
+                    Action.BROWSER -> R.string.sec_browser_notice
                     Action.PAYMENT -> R.string.sec_upi
                     Action.WIFI_SETTINGS -> R.string.sec_network
                 }))
