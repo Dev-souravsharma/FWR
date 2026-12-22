@@ -36,6 +36,26 @@ class InspectionTest {
         }
     }
 
+    @Test fun blockAndCredentialChecksApplyToEveryHop() {
+        val local = SecurityEngine(Rules(blocked = setOf("example.net")))
+        for (target in listOf("https://a.example.net","https://u:p@example.org/","https://[::1]/")) {
+            var requests = 0
+            val inspector = Inspector(local,{ listOf(public) }) { _,_ ->
+                requests++
+                Headers(302,1,target)
+            }
+            assertEquals(Outcome.REFUSED,inspector.inspect(start).outcome)
+            assertEquals(1,requests)
+        }
+    }
+
+    @Test fun cancellationPreventsFirstLookup() {
+        var lookedUp = false
+        val inspector = Inspector(engine,{ lookedUp = true; listOf(public) }) { _,_ -> Headers(200,1) }
+        assertEquals(Outcome.UNKNOWN,inspector.inspect(start) { false }.outcome)
+        assertFalse(lookedUp)
+    }
+
     @Test fun errorsAreUnknown() {
         assertEquals(Outcome.UNKNOWN,mock { throw SocketTimeoutException() }.inspect(start).outcome)
         assertEquals(Outcome.UNKNOWN,mock { Headers(405,1) }.inspect(start).outcome)

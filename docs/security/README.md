@@ -8,7 +8,8 @@ Production edba6c8 contains a legacy Java project and the shipping QRForge Compo
 - [x] Evaluate network safety and disable unverifiable checks
 - [x] Add local preferences, minimal history and share entry
 - [x] Integrate reports and controls under Scan
-- [ ] Test, document and verify
+- [x] JVM tests, documentation, debug build and lint
+- [ ] Physical device and controlled live-server verification
 
 ## Reading guide
 
