@@ -82,19 +82,17 @@ private fun Studio(editor: Editor, session: ScanSession) {
     val scanned = session.content
     val security = remember { SecurityStore(ctx) }
     var viewingScan by rememberSaveable { mutableStateOf(scanned.isNotEmpty()) }
-    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var bitmap by remember(result,ink,rounded) { mutableStateOf<Bitmap?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
     fun show(value: String) {
         keyboard?.hide()
-        bitmap = null
         editor.clear()
         result = value
         page = 0
         scope.launch { scroll.scrollTo(0) }
     }
     LaunchedEffect(result,ink,rounded) {
-        bitmap = null
         if (result.isNotEmpty()) {
             try {
                 bitmap = withContext(Dispatchers.Default) { render(result,inks[ink].toArgb(),rounded) }

@@ -1,6 +1,7 @@
 package dev.sourav.qrlinko.security
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -17,6 +18,7 @@ fun ScanTools(store: SecurityStore, enabled: Boolean, scan: (String) -> Unit) {
     var input by remember { mutableStateOf("") }
     var section by remember { mutableIntStateOf(0) }
     OutlinedTextField(input,{ if (it.length <= 8192) input = it },Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(15.dp),
         label = { Text(stringResource(R.string.sec_hint)) })
     Button({ scan(input.trim()) },enabled = enabled && input.isNotBlank()) {
         Text(stringResource(R.string.sec_check))
@@ -58,6 +60,7 @@ private fun DomainList(block: Boolean, domains: Set<String>, change: (String,Boo
     var error by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     OutlinedTextField(input,{ input = it.take(254); error = false },Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(15.dp),
         label = { Text(stringResource(if (block) R.string.sec_blocked_list else R.string.sec_trusted)) },
         singleLine = true,isError = error)
     if (error) Text(stringResource(R.string.sec_invalid_host))
