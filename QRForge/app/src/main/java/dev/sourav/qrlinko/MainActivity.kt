@@ -3,6 +3,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import android.content.*
+import dev.sourav.qrlinko.security.*
+import androidx.compose.ui.res.stringResource
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
@@ -35,6 +37,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val session = androidx.lifecycle.ViewModelProvider(this)[ScanSession::class.java]
+        if (savedInstanceState == null) {
+            runCatching {
+                sharedLink(intent.action,intent.type,intent.getCharSequenceExtra(Intent.EXTRA_TEXT))
+            }.getOrNull()?.let(session::receive)
+        }
         setContent {
             val colors = if (isSystemInDarkTheme()) darkColorScheme(
                 primary = Color(0xff7fe1cd), background = Color(0xff101c29),
@@ -43,13 +51,13 @@ class MainActivity : ComponentActivity() {
                 primary = Color(0xff006b5c), background = Color(0xffeff4f7),
                 surface = Color.White, onSurface = Color(0xff142841)
             )
-            MaterialTheme(colorScheme = colors) { Studio(androidx.lifecycle.ViewModelProvider(this@MainActivity)[Editor::class.java]) }
+            MaterialTheme(colorScheme = colors) { Studio(androidx.lifecycle.ViewModelProvider(this@MainActivity)[Editor::class.java],session) }
         }
     }
 }
 private val inks = listOf(0xff142841,0xff006354,0xff304eb0,0xff672395,0xff982549).map { Color(it) }
 @Composable
-private fun Studio(editor: Editor) {
+private fun Studio(editor: Editor, session: ScanSession) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
@@ -63,7 +71,7 @@ private fun Studio(editor: Editor) {
         prefs.edit().putString("items",JSONArray(saved).toString()).apply()
     }
     fun tell(message: String) = Toast.makeText(ctx,message,Toast.LENGTH_SHORT).show()
-    var page by rememberSaveable { mutableIntStateOf(0) }
+    var page by rememberSaveable { mutableIntStateOf(if (session.content.isEmpty()) 0 else 1) }
     var type by rememberSaveable { mutableStateOf("Website") }
     var a by rememberSaveable { mutableStateOf("") }
     var b by rememberSaveable { mutableStateOf("") }
@@ -71,21 +79,20 @@ private fun Studio(editor: Editor) {
     var ink by rememberSaveable { mutableIntStateOf(0) }
     var rounded by rememberSaveable { mutableStateOf(false) }
     var result by rememberSaveable { mutableStateOf("") }
-    var scanned by rememberSaveable { mutableStateOf("") }
-    var viewingScan by rememberSaveable { mutableStateOf(false) }
-    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    val scanned = session.content
+    val security = remember { SecurityStore(ctx) }
+    var viewingScan by rememberSaveable { mutableStateOf(scanned.isNotEmpty()) }
+    var bitmap by remember(result,ink,rounded) { mutableStateOf<Bitmap?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
     fun show(value: String) {
         keyboard?.hide()
-        bitmap = null
         editor.clear()
         result = value
         page = 0
         scope.launch { scroll.scrollTo(0) }
     }
     LaunchedEffect(result,ink,rounded) {
-        bitmap = null
         if (result.isNotEmpty()) {
             try {
                 bitmap = withContext(Dispatchers.Default) { render(result,inks[ink].toArgb(),rounded) }
@@ -103,7 +110,7 @@ private fun Studio(editor: Editor) {
                     if (it.isNullOrEmpty()) {
                         tell("No QR found. Try a closer, sharper photo.")
                     } else {
-                        scanned = it
+                        session.receive(it)
                         viewingScan = page == 1
                     }
                 }
@@ -157,14 +164,20 @@ private fun Studio(editor: Editor) {
     if (page == 1 && viewingScan && scanned.isNotEmpty()) {
         ScanResultScreen(
             content = scanned,
+            store = security,
+            session = session,
             onBack = { viewingScan = false },
             onClear = {
-                scanned = ""
+                session.content = ""
                 viewingScan = false
             },
             onCopy = {
-                ctx.getSystemService(android.content.ClipboardManager::class.java)
-                    .setPrimaryClip(ClipData.newPlainText("QR", scanned))
+                val clip = ClipData.newPlainText("QR", scanned)
+                clip.description.extras = android.os.PersistableBundle().apply {
+                    // Suppress sensitive clipboard previews on supported Android versions.
+                    putBoolean("android.content.extra.IS_SENSITIVE", true)
+                }
+                ctx.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
                 tell("Copied")
             },
             onRecreate = {
@@ -307,7 +320,7 @@ private fun Studio(editor: Editor) {
                         Button({ image?.let { export(it,false) } },Modifier.weight(1f),enabled = image != null && !busy) { Text("Save PNG") }
                         OutlinedButton({ image?.let { export(it,true) } },Modifier.weight(1f),enabled = image != null && !busy) { Text("Share") }
                     }
-                    if (!result.startsWith("WIFI:",true)) {
+                    if (!result.trimStart().startsWith("WIFI:",true)) {
                         TextButton({ store(listOf(result) + saved); tell("Saved on device") },enabled = result !in saved) {
                             Text(if (result in saved) "In saved codes" else "Keep in saved codes")
                         }
@@ -322,6 +335,14 @@ private fun Studio(editor: Editor) {
                             Modifier.fillMaxWidth(),enabled = !busy) { Text("Take a photo") }
                         OutlinedButton({ gallery.launch("image/*") },Modifier.fillMaxWidth(),enabled = !busy) { Text("Choose image") }
                         Text("Scanned links never open automatically.",style = MaterialTheme.typography.bodySmall)
+                    }
+                    Panel {
+                        Text(stringResource(R.string.sec_manual),style = MaterialTheme.typography.titleLarge)
+                        ScanTools(security,!busy) {
+                            keyboard?.hide()
+                            session.receive(it)
+                            viewingScan = true
+                        }
                     }
                     if (scanned.isNotEmpty()) {
                         OutlinedButton({ viewingScan = true }, Modifier.fillMaxWidth(), enabled = !busy) {
@@ -356,6 +377,8 @@ private fun Studio(editor: Editor) {
 @Composable
 private fun ScanResultScreen(
     content: String,
+    store: SecurityStore,
+    session: ScanSession,
     onBack: () -> Unit,
     onClear: () -> Unit,
     onCopy: () -> Unit,
@@ -372,10 +395,13 @@ private fun ScanResultScreen(
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Banner("Scan result", "QR CODE")
+                Banner(stringResource(R.string.sec_offline), "QR LINKO")
+                SecurityReport(content,store,session.recording) { session.recording = false }
                 Panel {
                     Text("Scanned content", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    SelectionContainer { Text(content, Modifier.fillMaxWidth()) }
+                    if (content.trimStart().startsWith("WIFI:",true) || content.trimStart().startsWith("upi:",true))
+                        Text(stringResource(R.string.sec_private_data))
+                    else SelectionContainer { Text(content, Modifier.fillMaxWidth()) }
                 }
                 Text("Scanned links never open automatically.", color = palette.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall)
