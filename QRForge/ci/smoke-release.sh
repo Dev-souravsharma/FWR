@@ -33,13 +33,23 @@ for attempt in {1..100}; do
   sleep 3
 done
 "$adb" shell input keyevent 82
-"$adb" install "$temp/test.apk"
+"$adb" shell settings put global window_animation_scale 0
+"$adb" shell settings put global transition_animation_scale 0
+"$adb" shell settings put global animator_duration_scale 0
+"$adb" install --no-incremental "$temp/test.apk"
+# Allow system services and the launcher to settle before launching the app.
+sleep 15
 app=dev.sourav.qrlinko
 "$adb" shell am start -W -n "$app/.MainActivity" -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT https://example.org
 for attempt in {1..12}; do
   sleep 2
   "$adb" shell uiautomator dump /sdcard/report.xml >/dev/null || continue
   "$adb" exec-out cat /sdcard/report.xml > "$temp/report.xml"
+  # Close only a launcher ANR. Never dismiss a QR Linko crash or ANR.
+  if grep -Fq "Pixel Launcher isn't responding" "$temp/report.xml"; then
+    "$adb" shell am force-stop com.google.android.apps.nexuslauncher
+    continue
+  fi
   if grep -q 'Offline assessment' "$temp/report.xml" && grep -q 'Destination · example.org' "$temp/report.xml"; then
     echo "Optimized APK opened a shared link in the offline security report."
     exit 0
