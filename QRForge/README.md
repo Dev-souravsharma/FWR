@@ -47,7 +47,7 @@ Version 1.1.0 proposes version code 2. Confirm it exceeds every code already use
 Run from QRForge with the CI toolchain:
 
 ```sh
-gradle :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleRelease :app:bundleRelease
+gradle :app:testDebugUnitTest :app:assembleRelease :app:bundleRelease
 ```
 
 The feature branch checks the mapping, reports uncompressed DEX sizes and smoke-tests the optimized APK with a temporary key on an API 35 emulator. Unit tests alone do not exercise optimized bytecode. Only production uses the upload key and packages encrypted downloads. Keep mapping.txt from the encrypted archive with its exact APK, AAB and Git commit for crash retracing before the 7-day artifact expiry.

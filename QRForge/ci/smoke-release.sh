@@ -17,7 +17,7 @@ keytool -genkeypair -keystore "$temp/test.jks" -alias smoke -keyalg RSA \
 "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$temp/test.jks" \
   --ks-pass pass:android --out "$temp/test.apk" app/build/outputs/apk/release/app-release-unsigned.apk
 "$adb" start-server
-"$emulator" -avd linko -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > "$temp/boot.log" 2>&1 &
+"$emulator" -avd linko -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader > "$temp/boot.log" 2>&1 &
 timeout 300 bash -c 'until [[ $("$1" shell getprop sys.boot_completed 2>/dev/null | tr -d "\r") == 1 ]]; do sleep 3; done' _ "$adb" || { tail -60 "$temp/boot.log"; exit 1; }
 "$adb" shell input keyevent 82
 "$adb" install "$temp/test.apk"
