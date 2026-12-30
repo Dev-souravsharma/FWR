@@ -7,18 +7,31 @@ emulator="$ANDROID_HOME/emulator/emulator"
 tools="$ANDROID_HOME/cmdline-tools/latest/bin"
 image="system-images;android-35;google_apis;x86_64"
 export ANDROID_SERIAL=emulator-5554
+export ANDROID_USER_HOME="$temp/android"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 trap '"$adb" emu kill >/dev/null 2>&1 || true; rm -rf "$temp"' EXIT
 "$tools/sdkmanager" "emulator" "platform-tools" "$image"
 sudo chgrp "$(id -gn)" /dev/kvm
 sudo chmod g+rw /dev/kvm
-echo no | "$tools/avdmanager" create avd --force -n linko -k "$image"
+"$tools/avdmanager" create avd --force -n linko -k "$image" --device pixel_5 <<< no
+"$emulator" -list-avds | grep -Fx linko
 keytool -genkeypair -keystore "$temp/test.jks" -alias smoke -keyalg RSA \
   -storepass android -keypass android -dname "CN=Ephemeral CI" -validity 2
 "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$temp/test.jks" \
   --ks-pass pass:android --out "$temp/test.apk" app/build/outputs/apk/release/app-release-unsigned.apk
 "$adb" start-server
 "$emulator" -avd linko -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader > "$temp/boot.log" 2>&1 &
-timeout 300 bash -c 'until [[ $("$1" shell getprop sys.boot_completed 2>/dev/null | tr -d "\r") == 1 ]]; do sleep 3; done' _ "$adb" || { tail -60 "$temp/boot.log"; exit 1; }
+pid=$!
+for attempt in {1..100}; do
+  kill -0 "$pid" || { tail -60 "$temp/boot.log"; exit 1; }
+  if [[ $(timeout 5 "$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then
+    break
+  fi
+  if [[ "$attempt" == 100 ]]; then tail -60 "$temp/boot.log"; exit 1; fi
+  sleep 3
+done
 "$adb" shell input keyevent 82
 "$adb" install "$temp/test.apk"
 app=dev.sourav.qrlinko
@@ -32,5 +45,6 @@ for attempt in {1..12}; do
     exit 0
   fi
 done
+grep -o 'text="[^"]*"' "$temp/report.xml" || true
 "$adb" logcat -b crash -d
 exit 1
