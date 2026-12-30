@@ -3,14 +3,14 @@ name: QR Linko APK and AAB
 on:
   workflow_dispatch:
   push:
-    branches: ['production']
+    branches: ['production', 'feature/dex-optimization']
 
 permissions:
   contents: read
 
 jobs:
   android:
-    if: github.ref == 'refs/heads/production' && github.event.deleted != true
+    if: github.event.deleted != true && (github.ref == 'refs/heads/production' || github.ref == 'refs/heads/feature/dex-optimization')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     defaults:
@@ -53,10 +53,26 @@ jobs:
       - name: Test and build release APK and bundle
         run: |
           git rev-parse HEAD
-          gradle --no-daemon :app:testDebugUnitTest :app:assembleRelease :app:bundleRelease
+          gradle --no-daemon :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleRelease :app:bundleRelease
           test -s app/build/outputs/apk/release/app-release-unsigned.apk
           test -s app/build/outputs/bundle/release/app-release.aab
+      - name: Check R8 mapping and report uncompressed DEX sizes
+        run: |
+          test -s app/build/outputs/mapping/release/mapping.txt
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          from zipfile import ZipFile
+          for path in ("apk/release/app-release-unsigned.apk", "bundle/release/app-release.aab"):
+              with ZipFile("app/build/outputs/" + path) as archive:
+                  size = sum(entry.file_size for entry in archive.infolist() if entry.filename.endswith(".dex"))
+                  if not size:
+                      raise SystemExit(f"Missing DEX code in {path}")
+                  print(f"- {path} contains {size:,} uncompressed DEX bytes")
+          PY
+      - name: Launch optimized APK on an emulator with a disposable key
+        if: github.ref == 'refs/heads/feature/dex-optimization'
+        run: bash ci/smoke-release.sh
       - name: Sign, verify and encrypt paid builds
+        if: github.ref == 'refs/heads/production'
         id: package
         env:
           STORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -89,7 +105,8 @@ jobs:
           unset STORE_PASSWORD KEY_PASSWORD KEY_ALIAS
           jarsigner -J-Duser.language=en -verify "$temp/QR-Linko.aab" > "$temp/verify"
           grep -q 'jar verified' "$temp/verify"
-          tar -C "$temp" -cf - QR-Linko.apk QR-Linko.aab | \
+          cp app/build/outputs/mapping/release/mapping.txt "$temp/mapping.txt"
+          tar -C "$temp" -cf - QR-Linko.apk QR-Linko.aab mapping.txt | \
             gpg --batch --pinentry-mode loopback --passphrase-fd 3 3<<<"$PASSPHRASE" \
               --symmetric --cipher-algo AES256 --output QR-Linko.tar.gpg
           echo "ready=true" >> "$GITHUB_OUTPUT"

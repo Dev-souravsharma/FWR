@@ -39,3 +39,17 @@ Saved entries still retain only the content. Export the design as PNG or SVG to 
 ## Scam and phishing protection
 
 Open **Scan** to check a link, view security history or manage domains. Photo scans and plain text shares use the same offline rules. Only a separately confirmed HTTPS header check contacts destinations for inspection. Results cannot guarantee safety. Review the [security guide](../docs/security/README.md) before enabling this in a release.
+
+## Optimized Android releases
+
+Version 1.1.0 proposes version code 2. Confirm it exceeds every code already used in Play Console before merging. Debug builds retain the default unminified configuration. Release builds use R8 and resource shrinking.
+
+Run from QRForge with the CI toolchain:
+
+```sh
+gradle :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleRelease :app:bundleRelease
+```
+
+The feature branch checks the mapping, reports uncompressed DEX sizes and smoke-tests the optimized APK with a temporary key on an API 35 emulator. Unit tests alone do not exercise optimized bytecode. Only production uses the upload key and packages encrypted downloads. Keep mapping.txt from the encrypted archive with its exact APK, AAB and Git commit for crash retracing before the 7-day artifact expiry.
+
+Before rollout, test camera and gallery scans, UPI and Wi-Fi previews, link checks, QR design, PNG and SVG export and reopening saved codes on a release build. Inspect the uploaded bundle in Play Console’s App bundle explorer for the actual DEX optimization, shrinking and obfuscation metrics. CI byte counts cannot establish compliance.
