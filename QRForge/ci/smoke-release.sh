@@ -11,7 +11,14 @@ export ANDROID_USER_HOME="$temp/android"
 export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
 export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
 mkdir -p "$ANDROID_AVD_HOME"
-trap '"$adb" emu kill >/dev/null 2>&1 || true; rm -rf "$temp"' EXIT
+cleanup() {
+  if [[ -n "${pid:-}" ]]; then
+    "$adb" emu kill >/dev/null 2>&1 || true
+    wait "$pid" || true
+  fi
+  rm -rf "$temp"
+}
+trap cleanup EXIT
 "$tools/sdkmanager" "emulator" "platform-tools" "$image"
 sudo chgrp "$(id -gn)" /dev/kvm
 sudo chmod g+rw /dev/kvm
